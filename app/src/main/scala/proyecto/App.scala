@@ -1,38 +1,118 @@
+
 package proyecto
 
-import Similitud._
-import SimilitudPar._
+import org.scalameter._
 
-/**
- * Programa de arranque: los dos ejemplos del enunciado.
- *
- * Corre con `./gradlew run`. Mientras las funciones digan `???` falla en la
- * primera que se use, que es lo esperado al clonar.
- */
 object App {
 
-  val ejemplo1: Corpus = Vector(
-    ("d0", normalizar("el gato duerme en el sofa")),
-    ("d1", normalizar("el gato duerme en la alfombra")),
-    ("d2", normalizar("la lluvia moja el parque")))
-
-  val ejemplo2: Corpus = Vector(
-    ("e0", normalizar("la funcion recursiva termina cuando llega al caso base")),
-    ("e1", normalizar("toda funcion recursiva termina cuando llega al caso base")),
-    ("e2", normalizar("el paralelismo divide el trabajo en tareas independientes")),
-    ("e3", normalizar("el paralelismo divide el trabajo en hilos independientes")))
-
   def main(args: Array[String]): Unit = {
-    println("Ejemplo 1, k = 3, umbral = 0.1")
-    println("  directo:    " + detectarDirecto(ejemplo1, 3, 0.1, 10))
-    println("  con indice: " + detectarConIndice(ejemplo1, 3, 0.1, 10))
 
-    println("Ejemplo 2, k = 3, umbral = 0.1")
-    println("  directo:    " + detectarDirecto(ejemplo2, 3, 0.1, 10))
-    println("  con indice: " + detectarConIndice(ejemplo2, 3, 0.1, 10))
+    // Configuracion de las pruebas
+    val tamanosCorpus = Vector(50, 100, 200, 400)
+    val palabrasPorDocumento = 500
+    val vocabulario = 40
+    val tamanoFragmento = 4
+    val umbral = 0.05
+    val cantidadResultados = 20
+    val corte = 128
 
-    println("Las versiones paralelas, con corte 2")
-    println("  directo:    " + detectarDirectoPar(ejemplo2, 3, 0.1, 10, 2))
-    println("  con indice: " + detectarConIndicePar(ejemplo2, 3, 0.1, 10, 2))
+    // Se prueban diferentes cantidades de documentos
+    for (cantidadDocumentos <- tamanosCorpus) {
+
+      println("\n================================")
+      println("DOCUMENTOS: " + cantidadDocumentos)
+      println("================================")
+
+      // Generar el corpus que utilizaran ambos algoritmos
+      val corpus = Similitud.corpusAlAzar(
+        cantidadDocumentos,
+        palabrasPorDocumento,
+        vocabulario
+      )
+
+      // Preparar los datos necesarios para las comparaciones
+      val huellas = Similitud.huellas(corpus, tamanoFragmento)
+      val parejas = Similitud.parejas(cantidadDocumentos)
+
+      println("Total de parejas: " + parejas.length)
+
+      // Comparar el calculo de huellas
+      println("\n--- CALCULO DE HUELLAS ---")
+
+      val tiempoHuellasSecuencial = measure {
+        Similitud.huellas(corpus, tamanoFragmento)
+      }
+
+      val tiempoHuellasParalelo = measure {
+        SimilitudPar.huellasPar(corpus, tamanoFragmento)
+      }
+
+      println("Secuencial: " + tiempoHuellasSecuencial)
+      println("Paralelo: " + tiempoHuellasParalelo)
+
+      // Comparar el calculo de similitudes
+      println("\n--- COMPARACION DE SIMILITUDES ---")
+
+      val tiempoSimilitudesSecuencial = measure {
+        Similitud.similitudes(huellas, parejas)
+      }
+
+      val tiempoSimilitudesParalelo = measure {
+        SimilitudPar.similitudesPar(huellas, parejas, corte)
+      }
+
+      println("Secuencial: " + tiempoSimilitudesSecuencial)
+      println("Paralelo: " + tiempoSimilitudesParalelo)
+
+      // Comparar la construccion del indice invertido
+      println("\n--- INDICE INVERTIDO ---")
+
+      val tiempoIndiceSecuencial = measure {
+        Similitud.indiceInvertido(huellas)
+      }
+
+      val tiempoIndiceParalelo = measure {
+        SimilitudPar.indiceInvertidoPar(huellas)
+      }
+
+      println("Secuencial: " + tiempoIndiceSecuencial)
+      println("Paralelo: " + tiempoIndiceParalelo)
+
+      // Comparar la solucion completa sin utilizar el indice
+      println("\n--- DETECTOR DIRECTO ---")
+
+      val tiempoDirectoSecuencial = measure {
+        Similitud.detectarDirecto(
+          corpus, tamanoFragmento, umbral, cantidadResultados
+        )
+      }
+
+      val tiempoDirectoParalelo = measure {
+        SimilitudPar.detectarDirectoPar(
+          corpus, tamanoFragmento, umbral, cantidadResultados, corte
+        )
+      }
+
+      println("Secuencial: " + tiempoDirectoSecuencial)
+      println("Paralelo: " + tiempoDirectoParalelo)
+
+      // Comparar la solucion completa utilizando el indice
+      println("\n--- DETECTOR CON INDICE ---")
+
+      val tiempoIndiceCompletoSecuencial = measure {
+        Similitud.detectarConIndice(
+          corpus, tamanoFragmento, umbral, cantidadResultados
+        )
+      }
+
+      val tiempoIndiceCompletoParalelo = measure {
+        SimilitudPar.detectarConIndicePar(
+          corpus, tamanoFragmento, umbral, cantidadResultados, corte
+        )
+      }
+
+      println("Secuencial: " + tiempoIndiceCompletoSecuencial)
+      println("Paralelo: " + tiempoIndiceCompletoParalelo)
+    }
   }
 }
