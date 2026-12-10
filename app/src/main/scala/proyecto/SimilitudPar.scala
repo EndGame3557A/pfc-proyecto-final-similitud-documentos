@@ -46,7 +46,14 @@ object SimilitudPar {
    * Une dos índices. Cuando un fragmento está en los dos, el conjunto
    * resultante es la unión de los dos conjuntos de documentos.
    */
-  def fusionar(i1: Indice, i2: Indice): Indice = ???
+  def fusionar(i1: Indice, i2: Indice): Indice = {
+    i1.foldLeft(i2) {
+      case (resultado, (fragmento, documentos)) => {
+        val conjuntos = resultado.get(fragmento).map(_ ++ documentos).getOrElse(documentos)
+        resultado + (fragmento -> conjuntos)
+      }
+    }
+  }
 
   /**
    * Construye el índice de cada mitad en paralelo y los fusiona.
