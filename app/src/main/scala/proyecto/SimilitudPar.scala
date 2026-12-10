@@ -72,19 +72,27 @@ object SimilitudPar {
     fusionar(a,b)
   }
 
-  /** La solución directa, con las huellas y las comparaciones en paralelo. */
+  /**
+   * Solución directa: calcula en paralelo huellas y parejas, mide todas las
+   * parejas con división por tareas y devuelve el ranking según umbral y p.
+   */
   def detectarDirectoPar(c: Corpus, k: Int, umbral: Double, p: Int,
                          corte: Int): Vector[Medicion] = {
-    if(c.size<= umbral || umbral<= 0)
     val (a,b) = parallel(
       huellasPar(c,k),parejas(c.size)
     )
-    similitudesPar(a,b,corte)
+    ranking(similitudesPar(a,b,corte),umbral,p)
   }
 
-  /** La solución con índice, con las tres etapas en paralelo. */
+  /**
+   * Solución con índice: calcula huellas e índice en paralelo, genera las
+   * parejas candidatas, las mide con división por tareas y aplica el ranking.
+   */
   def detectarConIndicePar(c: Corpus, k: Int, umbral: Double, p: Int,
                            corte: Int): Vector[Medicion] = {
-
+    val hs = huellasPar(c,k)
+    val indice = indiceInvertidoPar(hs)
+    val ps = parejasCandidatas(indice)
+    ranking(similitudesPar(hs,ps,corte),umbral,p)
   }
 }
