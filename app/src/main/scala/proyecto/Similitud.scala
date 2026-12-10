@@ -72,7 +72,10 @@ object Similitud {
    * sea letra o dígito y devuelve el vector de palabras no vacías.
    */
   def normalizar(texto: String): Vector[String] = {
-    texto.toLowerCase().split("").toVector
+    texto.toLowerCase.map(c => if (c.isLetterOrDigit) c else ' ')
+      .split(' ')
+      .filter(_.nonEmpty)
+      .toVector
   }
 
   /**
