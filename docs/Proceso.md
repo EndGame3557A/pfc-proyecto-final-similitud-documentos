@@ -561,4 +561,169 @@ similitudes(hs, parejas(4))
 ```
 
 ----------
+## 6. El índice invertido
 
+### 6.1. Función `indiceInvertido`
+
+#### Descripción
+
+`indiceInvertido` asocia a cada fragmento el conjunto de documentos en los que aparece, identificando cada documento por su posición en el vector de huellas. Se construye en tres etapas:
+
+| Etapa | Código | Qué produce |
+|-------|--------|-------------|
+| 1 | `for { (h, i) <- hs.zipWithIndex; g <- h } yield (g, i)` | Un vector con una pareja `(fragmento, documento)` por cada fragmento de cada huella. |
+| 2 | `pares.groupBy(_._1)` | Un mapa que agrupa las parejas por fragmento. |
+| 3 | `.map { case (g, lista) => (g, lista.map(_._2).toSet) }` | Deja en cada fragmento solo el conjunto de posiciones de documento. |
+
+`zipWithIndex` es lo que permite saber de qué documento viene cada huella sin usar una variable de conteo que cambie. La función no es recursiva.
+
+#### Código
+
+Scala
+
+```scala
+def indiceInvertido(hs: Vector[Huella]): Indice = {
+  val pares = for {
+    (h, i) <- hs.zipWithIndex
+    g <- h
+  } yield (g, i)
+  pares.groupBy(_._1).map { case (g, lista) => (g, lista.map(_._2).toSet) }
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus A con $k = 3$, es decir, `hs = Vector(H0, H1, H2)`. Para escribir menos, los fragmentos se abrevian por su primera palabra y se escriben completos en la tabla del paso 3.
+
+**Paso 1.** `hs.zipWithIndex` produce `Vector((H0, 0), (H1, 1), (H2, 2))`.
+
+**Paso 2.** El `for` genera una pareja por cada fragmento de cada huella: 4 de $H_0$, 4 de $H_1$ y 3 de $H_2$, es decir, 11 parejas `(fragmento, documento)`.
+
+**Paso 3.** `groupBy(_._1)` junta las parejas con el mismo fragmento. Salen 9 grupos, porque dos fragmentos están repetidos entre $d_0$ y $d_1$:
+
+| Fragmento | Parejas agrupadas | Conjunto de documentos |
+|-----------|-------------------|------------------------|
+| `(el, gato, duerme)` | `(g,0)`, `(g,1)` | `{0, 1}` |
+| `(gato, duerme, en)` | `(g,0)`, `(g,1)` | `{0, 1}` |
+| `(duerme, en, el)` | `(g,0)` | `{0}` |
+| `(en, el, sofa)` | `(g,0)` | `{0}` |
+| `(duerme, en, la)` | `(g,1)` | `{1}` |
+| `(en, la, alfombra)` | `(g,1)` | `{1}` |
+| `(la, lluvia, moja)` | `(g,2)` | `{2}` |
+| `(lluvia, moja, el)` | `(g,2)` | `{2}` |
+| `(moja, el, parque)` | `(g,2)` | `{2}` |
+
+**Paso 4.** El `map` final transforma cada lista de parejas en el conjunto de sus posiciones de documento (la última columna de la tabla).
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as indiceInvertido(hs)
+    participant Z as hs.zipWithIndex
+    participant FY as for con yield (flatMap y map)
+    participant G as pares.groupBy(_._1)
+    participant M as map(g, lista => g, ids.toSet)
+
+    Main->>Z: numera las huellas
+    Z-->>Main: (H0,0), (H1,1), (H2,2)
+    Main->>FY: un par por cada fragmento
+    FY-->>Main: vector de 11 pares (fragmento, documento)
+    Main->>G: agrupa por fragmento
+    G-->>Main: mapa con 9 grupos
+    Main->>M: deja solo los documentos de cada grupo
+    M-->>Main: Map de 9 fragmentos a Set de documentos
+```
+
+#### Resultado
+
+```
+indiceInvertido(Vector(H0, H1, H2))
+-> Map(
+     (el, gato, duerme)   -> Set(0, 1),
+     (gato, duerme, en)   -> Set(0, 1),
+     (duerme, en, el)     -> Set(0),
+     (en, el, sofa)       -> Set(0),
+     (duerme, en, la)     -> Set(1),
+     (en, la, alfombra)   -> Set(1),
+     (la, lluvia, moja)   -> Set(2),
+     (lluvia, moja, el)   -> Set(2),
+     (moja, el, parque)   -> Set(2))
+```
+
+### 6.2. Función `parejasCandidatas`
+
+#### Descripción
+
+`parejasCandidatas` recibe el índice y devuelve, sin repetir, las parejas $(i, j)$ con $i < j$ que comparten al menos un fragmento. Una pareja es candidata si algún conjunto del índice contiene a los dos documentos.
+
+| Parte del código | Qué hace |
+|------------------|----------|
+| `idx.values.toVector` | Toma solo los conjuntos de documentos (los valores del mapa). |
+| `docs <- ...; a <- docs; b <- docs; if a < b` | Para cada conjunto, forma todas las parejas $(a, b)$ con $a < b$. El `if` evita la pareja de un documento consigo mismo y las parejas repetidas en sentido contrario. |
+| `todas.distinct` | Quita las repeticiones: una misma pareja puede salir de varios fragmentos. |
+| `.sorted` | Ordena las parejas. El orden en que se recorre un `Map` no está garantizado, y así el resultado siempre sale igual. |
+
+El `for` con `yield` se traduce a `flatMap`, `withFilter` y `map`. La función no es recursiva.
+
+#### Código
+
+Scala
+
+```scala
+def parejasCandidatas(idx: Indice): Vector[Pareja] = {
+  val todas = for {
+    docs <- idx.values.toVector
+    a <- docs
+    b <- docs
+    if a < b
+  } yield (a, b)
+  todas.distinct.sorted
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el índice del Corpus A calculado en la sección anterior.
+
+| Conjunto del índice | Parejas $(a, b)$ con $a < b$ |
+|---------------------|------------------------------|
+| `{0, 1}` (de `(el, gato, duerme)`) | `(0,1)` |
+| `{0, 1}` (de `(gato, duerme, en)`) | `(0,1)` |
+| Los otros siete conjuntos, de un solo documento | ninguna (no hay $a < b$ con un solo elemento) |
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `todas` | `Vector((0,1), (0,1))` |
+| 2 | `distinct` | `Vector((0,1))` |
+| 3 | `sorted` | `Vector((0,1))` |
+
+La pareja `(0,1)` apareció dos veces porque $d_0$ y $d_1$ comparten dos fragmentos, y `distinct` la reduce a una. De las tres parejas posibles `(0,1)`, `(0,2)` y `(1,2)`, solo se queda una candidata, como dice el enunciado.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as parejasCandidatas(idx)
+    participant V as idx.values.toVector
+    participant FM as for con yield (flatMap, withFilter, map)
+    participant D as distinct
+    participant S as sorted
+
+    Main->>V: conjuntos de documentos
+    V-->>Main: Vector de 9 conjuntos
+    Main->>FM: forma las parejas a menor que b de cada conjunto
+    FM-->>Main: Vector((0,1), (0,1))
+    Main->>D: quita repetidas
+    D-->>Main: Vector((0,1))
+    Main->>S: ordena
+    S-->>Main: Vector((0,1))
+```
+
+#### Resultado
+
+```
+parejasCandidatas(indice del Corpus A) -> Vector((0,1))
+```
+
+----------
