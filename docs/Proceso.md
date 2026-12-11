@@ -289,3 +289,77 @@ Casos particulares:
 - Con $k = 1$, cada palabra es un fragmento.
 
 ----------
+## 4. Huellas y similitud entre dos documentos
+
+### 4.1. Funciones `huella` y `huellas`
+
+#### Descripción
+
+`huella` devuelve el conjunto de fragmentos de un documento. Se apoya en `fragmentos` y convierte el vector resultante en `Set` con `toSet`, que elimina los fragmentos repetidos: un fragmento que aparece tres veces cuenta una sola vez. `huellas` aplica `huella` a todos los documentos del corpus con `map`, y conserva el orden.
+
+Ninguna de las dos es recursiva por sí misma. La recursión ocurre dentro de `fragmentos`, que `huella` usa como una caja negra.
+
+#### Código
+
+Scala
+
+```scala
+def huella(d: Documento, k: Int): Huella =
+  fragmentos(d._2, k).toSet
+
+def huellas(c: Corpus, k: Int): Vector[Huella] =
+  c.map(d => huella(d, k))
+```
+
+#### Ejecución paso a paso
+
+**Ejemplo 1: un documento con fragmentos repetidos.**
+
+Scala
+
+```scala
+huella(("x", Vector("el", "gato", "el", "gato", "el")), 2)
+```
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `fragmentos(d._2, 2)` | `Vector((el, gato), (gato, el), (el, gato), (gato, el))` |
+| 2 | `toSet` elimina los repetidos | `Set((el, gato), (gato, el))` |
+
+El vector tiene $t - k + 1 = 4$ fragmentos y el conjunto solo 2, porque cada uno aparece dos veces. Esto ilustra que $|H_k(d)| \le t - k + 1$, con igualdad solo cuando el documento no repite ningún fragmento.
+
+**Ejemplo 2: `huellas` sobre el Corpus A con $k = 3$.**
+
+| Elemento | Documento | Fragmentos que devuelve `huella` | Tamaño |
+|----------|-----------|-----------------------------------|--------|
+| 0 | d0 | `(el, gato, duerme)`, `(gato, duerme, en)`, `(duerme, en, el)`, `(en, el, sofa)` | 4 |
+| 1 | d1 | `(el, gato, duerme)`, `(gato, duerme, en)`, `(duerme, en, la)`, `(en, la, alfombra)` | 4 |
+| 2 | d2 | `(la, lluvia, moja)`, `(lluvia, moja, el)`, `(moja, el, parque)` | 3 |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as huellas(corpusA, 3)
+    participant M as c.map(d => huella(d, 3))
+    participant H as huella(d, 3)
+    participant Fr as fragmentos(d._2, 3)
+
+    Main->>M: recorre los tres documentos
+    M->>H: huella(d0, 3)
+    H->>Fr: fragmentos de d0
+    Fr-->>H: Vector de 4 fragmentos
+    H-->>M: Set de 4 fragmentos
+    M->>H: huella(d1, 3)
+    H-->>M: Set de 4 fragmentos
+    M->>H: huella(d2, 3)
+    H-->>M: Set de 3 fragmentos
+    M-->>Main: Vector(H0, H1, H2)
+```
+
+#### Resultado
+
+```
+huellas(corpusA, 3) -> Vector(H0, H1, H2), con tamaños 4, 4 y 3
+```
+
