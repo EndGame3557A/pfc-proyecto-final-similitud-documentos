@@ -432,3 +432,133 @@ jaccard(Set(), Set()) -> 0.0
 ```
 
 ----------
+## 5. Parejas y comparación de parejas
+
+### 5.1. Función `parejas`
+
+#### Descripción
+
+`parejas(n)` genera las $n(n-1)/2$ parejas $(i, j)$ con $0 \le i < j < n$, en orden, sin repetir y sin incluir $(i, i)$.
+
+Se escribe con un `for` con `yield` de dos generadores. El segundo generador arranca en $i + 1$, y eso es lo que garantiza que $i < j$. El compilador traduce la expresión a `flatMap` y `map`:
+
+```scala
+(0 until n).flatMap(i => ((i + 1) until n).map(j => (i, j)))
+```
+
+La función no es recursiva. El `flatMap` exterior recorre los valores de $i$ y el `map` interior recorre los valores de $j$ para cada $i$.
+
+#### Código
+
+Scala
+
+```scala
+def parejas(n: Int): Vector[Pareja] =
+  (for {
+    i <- 0 until n
+    j <- (i + 1) until n
+  } yield (i, j)).toVector
+```
+
+#### Ejecución paso a paso
+
+Se usa `parejas(4)`.
+
+| `i` | Rango de `j` (`(i + 1) until 4`) | Parejas que produce |
+|-----|-----------------------------------|---------------------|
+| 0 | 1, 2, 3 | `(0,1)`, `(0,2)`, `(0,3)` |
+| 1 | 2, 3 | `(1,2)`, `(1,3)` |
+| 2 | 3 | `(2,3)` |
+| 3 | (vacío) | ninguna |
+
+Total: $3 + 2 + 1 + 0 = 6 = 4 \cdot 3 / 2$.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as parejas(4)
+    participant FM as (0 until 4).flatMap(i => ...)
+    participant MP as ((i + 1) until 4).map(j => (i, j))
+
+    Main->>FM: recorre i = 0, 1, 2, 3
+    FM->>MP: i = 0
+    MP-->>FM: (0,1), (0,2), (0,3)
+    FM->>MP: i = 1
+    MP-->>FM: (1,2), (1,3)
+    FM->>MP: i = 2
+    MP-->>FM: (2,3)
+    FM->>MP: i = 3
+    MP-->>FM: vacío
+    FM-->>Main: seis parejas concatenadas
+    Note over Main: toVector y return
+```
+
+#### Resultado
+
+```
+parejas(4) -> Vector((0,1), (0,2), (0,3), (1,2), (1,3), (2,3))
+```
+
+Con $n = 0$ o $n = 1$ el resultado es `Vector()`.
+
+### 5.2. Función `similitudes`
+
+#### Descripción
+
+`similitudes` recibe las huellas de todo el corpus y un vector de parejas, y devuelve para cada pareja su medición `(i, j, similitud)`, en el mismo orden de las parejas.
+
+Es un `map` sobre `ps`. La función que se le pasa a `map` usa reconocimiento de patrones, `{ case (i, j) => ... }`, para separar la pareja en sus dos componentes, y luego calcula `jaccard(hs(i), hs(j))`. No es recursiva.
+
+Recibe todas las huellas y las parejas por separado a propósito: así la misma función sirve para la solución directa (todas las parejas) y para la del índice (solo las candidatas).
+
+#### Código
+
+Scala
+
+```scala
+def similitudes(hs: Vector[Huella], ps: Vector[Pareja]): Vector[Medicion] =
+  ps.map { case (i, j) => (i, j, jaccard(hs(i), hs(j))) }
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus B con $k = 3$ y `ps = parejas(4)`.
+
+| Pareja `(i, j)` | $\lvert H_i \rvert$ | $\lvert H_j \rvert$ | Intersección | Unión | Medición |
+|-----------------|---------------------|---------------------|--------------|-------|----------|
+| `(0,1)` | 7 | 7 | 6 | 7 + 7 - 6 = 8 | `(0, 1, 0.75)` |
+| `(0,2)` | 7 | 6 | 0 | 13 | `(0, 2, 0.0)` |
+| `(0,3)` | 7 | 6 | 0 | 13 | `(0, 3, 0.0)` |
+| `(1,2)` | 7 | 6 | 0 | 13 | `(1, 2, 0.0)` |
+| `(1,3)` | 7 | 6 | 0 | 13 | `(1, 3, 0.0)` |
+| `(2,3)` | 6 | 6 | 4 | 6 + 6 - 4 = 8 | `(2, 3, 0.5)` |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as similitudes(hs, ps)
+    participant M as ps.map(...)
+    participant J as jaccard(hs(i), hs(j))
+
+    Main->>M: recorre las 6 parejas
+    M->>J: pareja (0,1)
+    J-->>M: 0.75
+    M->>J: pareja (0,2)
+    J-->>M: 0.0
+    Note over M: así con (0,3), (1,2) y (1,3)
+    M->>J: pareja (2,3)
+    J-->>M: 0.5
+    M-->>Main: Vector de 6 mediciones en el orden de ps
+```
+
+#### Resultado
+
+```
+similitudes(hs, parejas(4))
+-> Vector((0,1,0.75), (0,2,0.0), (0,3,0.0), (1,2,0.0), (1,3,0.0), (2,3,0.5))
+```
+
+----------
+
