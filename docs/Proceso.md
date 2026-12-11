@@ -88,4 +88,85 @@ Un detalle que conviene tener presente: el orden en que Scala recorre un `Set` o
 
 ----------
 
+## 3. Normalizar y fragmentar el texto
 
+### 3.1. Función `normalizar`
+
+#### Descripción
+
+`normalizar` convierte una cadena en el vector de sus palabras: en minúsculas, sin signos de puntuación y sin cadenas vacías. Solo se conservan letras y dígitos, y cualquier otro carácter separa palabras.
+
+La función **no es recursiva**: es una cadena de cuatro transformaciones, cada una de las cuales recibe el resultado de la anterior.
+
+| Paso | Función | Qué hace |
+|------|---------|----------|
+| 1 | `toLowerCase` | Pasa todo el texto a minúsculas. |
+| 2 | `map(c => if (c.isLetterOrDigit) c else ' ')` | Cambia por un espacio cada carácter que no sea letra ni dígito. `map` es de alto orden: recibe la función que decide el reemplazo. |
+| 3 | `split(' ')` | Parte la cadena en cada espacio. Los espacios seguidos dejan cadenas vacías. |
+| 4 | `filter(_.nonEmpty)` | Descarta las cadenas vacías. `filter` recibe el predicado. |
+| 5 | `toVector` | Convierte el arreglo en `Vector`. |
+
+#### Código
+
+Scala
+
+```scala
+def normalizar(texto: String): Vector[String] = {
+  texto.toLowerCase.map(c => if (c.isLetterOrDigit) c else ' ')
+    .split(' ')
+    .filter(_.nonEmpty)
+    .toVector
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el ejemplo:
+
+Scala
+
+```scala
+normalizar("¡El gato, duerme en el SOFA!")
+```
+
+Se eligió porque tiene mayúsculas, un signo al inicio, una coma seguida de un espacio y un signo al final.
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `toLowerCase` | `¡el gato, duerme en el sofa!` |
+| 2 | `map` reemplaza `¡`, `,` y `!` por espacio | ` el gato  duerme en el sofa ` |
+| 3 | `split(' ')` | `Array("", "el", "gato", "", "duerme", "en", "el", "sofa")` |
+| 4 | `filter(_.nonEmpty)` quita las dos cadenas vacías | `Array("el", "gato", "duerme", "en", "el", "sofa")` |
+| 5 | `toVector` | `Vector("el", "gato", "duerme", "en", "el", "sofa")` |
+
+En el paso 3 aparece una cadena vacía al principio (por el espacio que dejó `¡`) y otra en medio (por la coma seguida de un espacio). El espacio final no genera una cadena vacía porque `split` descarta las vacías del final. El `filter` del paso 4 es el que garantiza que no quede ninguna.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as normalizar(texto)
+    participant L as toLowerCase
+    participant M as map(reemplazo)
+    participant S as split(' ')
+    participant F as filter(nonEmpty)
+
+    Main->>L: texto original
+    L-->>Main: texto en minúsculas
+    Main->>M: aplica el reemplazo a cada carácter
+    M-->>Main: texto con espacios en lugar de signos
+    Main->>S: parte en cada espacio
+    S-->>Main: arreglo con cadenas vacías
+    Main->>F: conserva solo las no vacías
+    F-->>Main: arreglo de palabras
+    Note over Main: toVector y return Vector de seis palabras
+```
+
+#### Resultado
+
+```
+normalizar("¡El gato, duerme en el SOFA!")
+-> Vector("el", "gato", "duerme", "en", "el", "sofa")
+```
+
+Casos particulares: una cadena vacía o formada solo por signos da `Vector()`. Las letras con tilde (por ejemplo `á`) cuentan como letras y se conservan.
