@@ -1220,3 +1220,152 @@ sequenceDiagram
 fusionar(i1, i2) -> índice de 9 fragmentos,
                     igual a indiceInvertido(Vector(H0, H1, H2))
 ```
+### 8.4. Función `indiceInvertidoPar`
+
+#### Descripción
+
+Construye en paralelo el índice de cada mitad del corpus y luego los fusiona con `fusionar`. Como en `huellasPar`, el reparto se hace una sola vez, así que la función no es recursiva.
+
+La mitad derecha requiere un cuidado especial. `indiceInvertido(hs.slice(m, hs.size))` se calcula sobre un vector que **empieza en cero**, así que numera sus documentos $0, 1, 2, \dots$ cuando en el corpus completo son $m, m + 1, m + 2, \dots$. Por eso, antes de fusionar, se suma `m` a cada posición del lado derecho:
+
+```scala
+indiceInvertido(hs.slice(m, hs.size)).map {
+  case (fragmento, documentos) => fragmento -> documentos.map(_ + m)
+}
+```
+
+Este desplazamiento es el error más fácil de cometer, porque nada en los tipos lo advierte: sigue siendo un `Map[Fragmento, Set[Int]]` válido, pero apuntaría a documentos equivocados.
+
+#### Código
+
+Scala
+
+```scala
+def indiceInvertidoPar(hs: Vector[Huella]): Indice = {
+  val m = hs.size/2
+  val (a,b) = parallel(
+    indiceInvertido(hs.slice(0,m)), indiceInvertido(hs.slice(m,hs.size)).map({
+      case(fragmento, documentos) => fragmento -> documentos.map(_ + m)
+    })
+  )
+  fusionar(a,b)
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus A con $k = 3$, es decir, `hs = Vector(H0, H1, H2)`.
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `m = 3 / 2` | 1 |
+| 2 | Tarea 1: `indiceInvertido(Vector(H0))` | Los 4 fragmentos de $H_0$, todos con `{0}` |
+| 3 | Tarea 2 (a la vez): `indiceInvertido(Vector(H1, H2))` | $H_1$ queda con la posición 0 y $H_2$ con la posición 1 |
+| 4 | Se suma `m = 1` a las posiciones del lado derecho | $H_1$ pasa a la posición 1 y $H_2$ a la 2 |
+| 5 | `fusionar(a, b)` | Índice de 9 fragmentos |
+
+Posiciones del lado derecho antes y después del desplazamiento:
+
+| Fragmento | Antes (posición local) | Después (posición real) |
+|-----------|------------------------|-------------------------|
+| `(el, gato, duerme)` | `{0}` | `{1}` |
+| `(gato, duerme, en)` | `{0}` | `{1}` |
+| `(duerme, en, la)` | `{0}` | `{1}` |
+| `(en, la, alfombra)` | `{0}` | `{1}` |
+| `(la, lluvia, moja)` | `{1}` | `{2}` |
+| `(lluvia, moja, el)` | `{1}` | `{2}` |
+| `(moja, el, parque)` | `{1}` | `{2}` |
+
+**Qué pasaría sin el desplazamiento.** Al fusionar, el fragmento `(el, gato, duerme)` tendría `{0}` en los dos lados y quedaría `{0} ++ {0} = {0}`: se perdería el documento 1. Además, `(la, lluvia, moja)` apuntaría al documento 1 en lugar del 2. Con el desplazamiento queda `{0} ++ {1} = {0, 1}`, correcto.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as indiceInvertidoPar(hs)
+    participant T1 as indiceInvertido(Vector(H0))
+    participant T2 as indiceInvertido(Vector(H1, H2))
+    participant Des as map: documentos.map(_ + 1)
+    participant Fu as fusionar(a, b)
+
+    Note over Main: m = 3 / 2 = 1
+    Main->>T1: mitad izquierda (en paralelo con T2)
+    Main->>T2: mitad derecha (en paralelo con T1)
+    T2->>Des: corrige posiciones locales
+    Des-->>T2: posiciones reales 1 y 2
+    T1-->>Main: índice a, con posición 0
+    T2-->>Main: índice b, con posiciones 1 y 2
+    Main->>Fu: fusionar(a, b)
+    Fu-->>Main: índice de 9 fragmentos
+```
+
+#### Resultado
+
+```
+indiceInvertidoPar(Vector(H0, H1, H2)) == indiceInvertido(Vector(H0, H1, H2))
+```
+
+### 8.5. Función `detectarDirectoPar`
+
+#### Descripción
+
+Es la solución directa con paralelismo. Aprovecha que hay dos tareas independientes entre sí:
+
+- Calcular las huellas (`huellasPar`), que depende del corpus.
+- Generar las parejas (`parejas(c.size)`), que depende solo del número de documentos.
+
+Como ninguna necesita el resultado de la otra, se lanzan juntas con `parallel`. Después, con las dos listas, se miden todas las parejas con `similitudesPar` (que reparte por dividir y vencer) y se arma el ranking.
+
+No es recursiva por sí misma: la recursión ocurre dentro de `similitudesPar`.
+
+#### Código
+
+Scala
+
+```scala
+def detectarDirectoPar(c: Corpus, k: Int, umbral: Double, p: Int,
+                       corte: Int): Vector[Medicion] = {
+  val (a,b) = parallel(
+    huellasPar(c,k),parejas(c.size)
+  )
+  ranking(similitudesPar(a,b,corte),umbral,p)
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus B con `k = 3`, `umbral = 0.3`, `p = 5` y `corte = 2`.
+
+| Etapa | ¿Paralelo? | Función | Resultado |
+|-------|------------|---------|-----------|
+| 1 | Sí, tarea 1 | `huellasPar(c, 3)` | `a`: 4 huellas de tamaños 7, 7, 6 y 6 |
+| 1 | Sí, tarea 2 | `parejas(4)` | `b`: 6 parejas |
+| 2 | Sí (por dentro) | `similitudesPar(a, b, 2)` | 6 mediciones, con el árbol de la sección 8.2 |
+| 3 | No | `ranking(ss, 0.3, 5)` | `Vector((0,1,0.75), (2,3,0.5))` |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as detectarDirectoPar(c, 3, 0.3, 5, 2)
+    participant H as huellasPar(c, 3)
+    participant P as parejas(4)
+    participant S as similitudesPar(a, b, 2)
+    participant R as ranking
+
+    Main->>H: tarea 1 (en paralelo con parejas)
+    Main->>P: tarea 2 (en paralelo con huellasPar)
+    H-->>Main: a = Vector de 4 huellas
+    P-->>Main: b = 6 parejas
+    Main->>S: reparte las 6 parejas con corte 2
+    S-->>Main: 6 mediciones
+    Main->>R: ranking(ss, 0.3, 5)
+    R-->>Main: (0,1,0.75), (2,3,0.5)
+```
+
+#### Resultado
+
+```
+detectarDirectoPar(corpusB, 3, 0.3, 5, 2) -> Vector((0,1,0.75), (2,3,0.5))
+```
+
