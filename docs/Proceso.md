@@ -362,4 +362,73 @@ sequenceDiagram
 ```
 huellas(corpusA, 3) -> Vector(H0, H1, H2), con tamaños 4, 4 y 3
 ```
+### 4.2. Función `jaccard`
 
+#### Descripción
+
+El índice de Jaccard mide cuánto se parecen dos huellas:
+
+$$J(A, B) = \frac{|A \cap B|}{|A \cup B|}, \qquad J(\emptyset, \emptyset) = 0$$
+
+No hace falta calcular la unión: como $|A \cup B| = |A| + |B| - |A \cap B|$, basta con la intersección y los dos tamaños.
+
+| Parte del código | Qué hace |
+|------------------|----------|
+| `h1.intersect(h2).size` | Cuenta los fragmentos comunes. |
+| `h1.size + h2.size - inter` | Calcula el tamaño de la unión sin construirla. |
+| `if (union == 0) 0.0` | Protege el caso de dos huellas vacías, para no dividir entre cero. |
+| `inter.toDouble / union` | Convierte a `Double` antes de dividir, de lo contrario la división sería entera y daría 0. |
+
+La función no es recursiva.
+
+#### Código
+
+Scala
+
+```scala
+def jaccard(h1: Huella, h2: Huella): Double = {
+  val inter = h1.intersect(h2).size
+  val union = h1.size + h2.size - inter
+  if (union == 0) 0.0 else inter.toDouble / union
+}
+```
+
+#### Ejecución paso a paso
+
+Se usan las huellas $H_0$ y $H_1$ del Corpus A.
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `h1.intersect(h2)` | `Set((el, gato, duerme), (gato, duerme, en))` |
+| 2 | `inter = ....size` | 2 |
+| 3 | `union = 4 + 4 - 2` | 6 |
+| 4 | `union == 0` | No |
+| 5 | `inter.toDouble / union = 2.0 / 6` | 0.3333... |
+
+Con $H_0$ y $H_2$ la intersección es vacía: `inter = 0`, `union = 4 + 3 - 0 = 7` y el resultado es $0/7 = 0{,}0$.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as jaccard(H0, H1)
+    participant I as h1.intersect(h2)
+    participant S as size
+
+    Main->>I: fragmentos comunes
+    I-->>Main: Set de 2 fragmentos
+    Main->>S: tamaño de la intersección
+    S-->>Main: return 2
+    Note over Main: union = 4 + 4 - 2 = 6, distinta de cero
+    Note over Main: return 2.0 / 6
+```
+
+#### Resultado
+
+```
+jaccard(H0, H1) -> 0.3333333333333333
+jaccard(H0, H2) -> 0.0
+jaccard(Set(), Set()) -> 0.0
+```
+
+----------
