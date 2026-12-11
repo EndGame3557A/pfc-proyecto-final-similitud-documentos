@@ -1536,3 +1536,50 @@ flowchart TD
 ```
 
 ----------
+
+## 10. El resultado no depende del reparto
+
+Las versiones paralelas devuelven lo mismo que las secuenciales para cualquier valor de `corte`. Esto se debe a tres propiedades de la forma en que se reparte y se combina.
+
+**El reparto no pierde ni repite elementos.** Un tramo de longitud $n$ se parte en `[0, m)` y `[m, n)`, con $m = \lfloor n / 2 \rfloor$. Los dos tramos no comparten posiciones y entre los dos cubren todo el tramo original. Como esto se cumple en cada nivel de la recursión, cada pareja (o cada documento) termina en exactamente una hoja del árbol.
+
+**La combinación respeta el orden.** En `huellasPar` y en `similitudesPar`, `a ++ b` pone primero la mitad izquierda y luego la derecha, de modo que el orden de las huellas y de las mediciones es el original. Además, `ranking` ordena con la clave `(-s, i, j)`, que depende solo de los datos, y por eso el ranking final es el mismo sin importar cómo se haya repartido el trabajo.
+
+**La fusión de índices es una unión de conjuntos, y las posiciones se corrigen.** La unión es conmutativa y asociativa, así que no importa cómo quede agrupado el árbol: `fusionar` da el mismo conjunto por fragmento. Esto vale siempre que la mitad derecha se desplace en $m$, ya que así cada documento queda con su posición real en el corpus completo.
+
+**Nota sobre `detectarDirecto` y `detectarConIndice`.** Una pareja que no es candidata no comparte ningún fragmento, así que su similitud es 0. Con $\tau > 0$ esas parejas no entran al ranking de ninguna de las dos soluciones, y por eso los rankings coinciden. Con $\tau = 0$ la directa incluiría también las parejas con similitud 0 y la del índice no, por lo que la igualdad se enuncia para $\tau > 0$.
+
+----------
+
+## 11. Uso de programación funcional
+
+En la implementación no hay variables mutables, ciclos `while` ni `return`. Las operaciones principales son:
+
+- `map`: transforma cada elemento (`normalizar`, `huellas`, `similitudes`, el desplazamiento de `indiceInvertidoPar`).
+- `filter`: descarta elementos (`normalizar`, `ranking`).
+- `foldLeft`: acumula un mapa nuevo en cada paso (`fusionar`).
+- `groupBy`: agrupa las parejas del índice por fragmento (`indiceInvertido`).
+- `sortBy`: ordena con una clave compuesta (`ranking`).
+- `for` con `yield`: se traduce a `map`, `flatMap` y `withFilter` (`parejas`, `indiceInvertido`, `parejasCandidatas`).
+- `slice`: extrae un tramo sin modificar el original (`huellasPar`, `similitudesPar`, `indiceInvertidoPar`).
+- `++`: concatena los resultados parciales en orden.
+- `parallel`: ejecuta dos cálculos a la vez en el reparto.
+- Reconocimiento de patrones: `case (i, j)` y `case (fragmento, documentos)` desarman parejas sin acceder a `_1` y `_2`.
+- Recursión de cola con acumulador: `aux` dentro de `fragmentos`, verificada con `@tailrec`.
+- Recursión binaria: `similitudesPar`, que combina las dos ramas con `++`.
+- Función interna: `aux` se define dentro de `fragmentos` y no por fuera, como pide el enunciado.
+
+Todas las funciones trabajan sobre datos inmutables: cada paso produce un vector, un conjunto o un mapa nuevo sin modificar el original. Esto es lo que permite que varias tareas paralelas lean los mismos datos (`hs`, por ejemplo) sin interferir entre sí.
+
+----------
+
+## 12. Conclusiones
+
+El proyecto permitió construir un detector de similitud completo en estilo funcional: desde normalizar el texto y obtener los fragmentos, hasta el índice invertido y el ranking, con una versión secuencial y otra paralela de cada solución.
+
+La recursión aparece en dos formas distintas. En `fragmentos` es de cola con acumulador: el resultado parcial viaja en un argumento, no queda nada pendiente, y la pila no crece. En `similitudesPar` es binaria: cada llamado genera dos y la concatenación queda pendiente, por lo que la pila crece solo con el logaritmo del tamaño. Las demás funciones se expresan con funciones de alto orden, que encapsulan el recorrido sin variables que cambien.
+
+El reparto sigue siempre el mismo esquema: partir en dos mitades, resolverlas con `parallel` y combinar. Lo que cambia es la forma de combinar. En las huellas y las similitudes basta con concatenar en orden. En el índice hay que fusionar con una unión de conjuntos, y además corregir el desplazamiento de las posiciones de la mitad derecha, que es el error que nada en los tipos advierte.
+
+El índice invertido reduce el número de parejas que se comparan, como se vio en el Corpus B (2 de 6), y la versión con índice paralelizada deja algunas etapas en secuencial (`parejasCandidatas` y `ranking`). Cuánto pesa esto en el tiempo total se mide y se explica en el informe de paralelización, con las tablas de tiempos y la ley de Amdahl.
+
