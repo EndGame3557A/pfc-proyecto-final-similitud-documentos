@@ -1139,3 +1139,84 @@ Casos particulares:
 - Con `corte >= ps.size` no se reparte nada: se llama directamente a `similitudes`.
 - Con `corte = 1` se parte hasta llegar a tramos de una sola pareja.
 - Con `corte <= 0` se resuelve todo en secuencial.
+### 8.3. Función `fusionar`
+
+#### Descripción
+
+`fusionar` une dos índices en uno solo. No es una unión cualquiera de mapas: cuando un fragmento está en los dos, el conjunto resultante es la **unión de los dos conjuntos de documentos**. Con la unión de mapas normal de Scala, el valor de un lado pisaría al del otro y se perderían documentos.
+
+Se resuelve con `foldLeft`, una función de alto orden que va acumulando un resultado:
+
+| Parte | Qué hace |
+|-------|----------|
+| `i1.foldLeft(i2)` | El acumulador arranca en `i2`; se recorre cada entrada de `i1`. |
+| `resultado.get(fragmento)` | Busca si el fragmento ya está en el acumulador. |
+| `.map(_ ++ documentos).getOrElse(documentos)` | Si está, une los dos conjuntos; si no, usa los documentos de `i1`. |
+| `resultado + (fragmento -> conjuntos)` | Devuelve un mapa nuevo con la entrada actualizada. |
+
+No es recursiva: `foldLeft` encapsula el recorrido y no se usa ninguna variable que cambie, sino que cada paso produce un mapa nuevo.
+
+#### Código
+
+Scala
+
+```scala
+def fusionar(i1: Indice, i2: Indice): Indice = {
+  i1.foldLeft(i2) {
+    case (resultado, (fragmento, documentos)) => {
+      val conjuntos = resultado.get(fragmento).map(_ ++ documentos).getOrElse(documentos)
+      resultado + (fragmento -> conjuntos)
+    }
+  }
+}
+```
+
+#### Ejecución paso a paso
+
+Se usan dos índices pequeños que salen de partir el Corpus A (los de la sección siguiente). `i1` es el de la mitad izquierda y `i2` es el de la mitad derecha **ya con las posiciones corregidas**:
+
+```
+i1 = Map( (el, gato, duerme) -> Set(0),  (gato, duerme, en) -> Set(0),
+          (duerme, en, el)   -> Set(0),  (en, el, sofa)     -> Set(0) )
+
+i2 = Map( (el, gato, duerme) -> Set(1),  (gato, duerme, en) -> Set(1),
+          (duerme, en, la)   -> Set(1),  (en, la, alfombra) -> Set(1),
+          (la, lluvia, moja) -> Set(2),  (lluvia, moja, el) -> Set(2),
+          (moja, el, parque) -> Set(2) )
+```
+
+El acumulador arranca en `i2` (7 entradas). Se recorren las 4 entradas de `i1`:
+
+| Paso | Entrada de `i1` | ¿Está en el acumulador? | Conjunto que se guarda | Tamaño del acumulador |
+|------|-----------------|-------------------------|------------------------|-----------------------|
+| 1 | `(el, gato, duerme) -> {0}` | Sí, con `{1}` | `{1} ++ {0}` = `{0, 1}` | 7 |
+| 2 | `(gato, duerme, en) -> {0}` | Sí, con `{1}` | `{1} ++ {0}` = `{0, 1}` | 7 |
+| 3 | `(duerme, en, el) -> {0}` | No | `{0}` | 8 |
+| 4 | `(en, el, sofa) -> {0}` | No | `{0}` | 9 |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as fusionar(i1, i2)
+    participant FL as i1.foldLeft(i2)
+    participant Acc as acumulador (mapa)
+
+    Main->>FL: acumulador inicial i2 (7 entradas)
+    FL->>Acc: entrada (el, gato, duerme) -> {0}
+    Acc-->>FL: mapa con esa entrada en {0, 1}
+    FL->>Acc: entrada (gato, duerme, en) -> {0}
+    Acc-->>FL: mapa con esa entrada en {0, 1}
+    FL->>Acc: entrada (duerme, en, el) -> {0}
+    Acc-->>FL: mapa de 8 entradas
+    FL->>Acc: entrada (en, el, sofa) -> {0}
+    Acc-->>FL: mapa de 9 entradas
+    FL-->>Main: return el mapa final
+```
+
+#### Resultado
+
+```
+fusionar(i1, i2) -> índice de 9 fragmentos,
+                    igual a indiceInvertido(Vector(H0, H1, H2))
+```
