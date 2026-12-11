@@ -727,3 +727,210 @@ parejasCandidatas(indice del Corpus A) -> Vector((0,1))
 ```
 
 ----------
+
+## 7. Ranking y soluciones completas secuenciales
+
+### 7.1. Función `ranking`
+
+#### Descripción
+
+`ranking` se queda con las mediciones que alcanzan el umbral $\tau$, las ordena de mayor a menor similitud y las trunca a las primeras $p$.
+
+| Etapa | Código | Qué hace |
+|-------|--------|----------|
+| 1 | `filter(_._3 >= umbral)` | Conserva las mediciones cuya similitud llega al umbral. |
+| 2 | `sortBy { case (i, j, s) => (-s, i, j) }` | Ordena por similitud descendente (con `-s`) y desempata por $i$ y luego por $j$. |
+| 3 | `take(p)` | Se queda con las $p$ primeras. |
+
+El desempate es importante: sin él, dos mediciones con la misma similitud quedarían en el orden en que llegaron, y ese orden puede cambiar entre la versión secuencial y la paralela. Con la clave `(-s, i, j)` el resultado depende solo de los datos. La función no es recursiva.
+
+#### Código
+
+Scala
+
+```scala
+def ranking(ss: Vector[Medicion], umbral: Double, p: Int): Vector[Medicion] =
+  ss.filter(_._3 >= umbral)
+    .sortBy { case (i, j, s) => (-s, i, j) }
+    .take(p)
+```
+
+#### Ejecución paso a paso
+
+**Ejemplo 1: las mediciones del Corpus B**, con `umbral = 0.3` y `p = 5`.
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `filter(_._3 >= 0.3)` | `Vector((0,1,0.75), (2,3,0.5))` (las otras cuatro valen 0.0) |
+| 2 | Claves de `sortBy` | `(0,1,0.75)` tiene la clave `(-0.75, 0, 1)` y `(2,3,0.5)` tiene `(-0.5, 2, 3)`. Como $-0{,}75 < -0{,}5$, la primera va antes |
+| 3 | `take(5)` | Quedan solo 2, y los devuelve todos |
+
+**Ejemplo 2: empate y truncamiento.** Con
+
+```scala
+ss = Vector((2,3,0.5), (0,1,0.5), (0,2,0.9), (1,3,0.1))
+```
+
+`umbral = 0.3` y `p = 2`:
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `filter` quita `(1,3,0.1)` | `Vector((2,3,0.5), (0,1,0.5), (0,2,0.9))` |
+| 2 | Claves de `sortBy` | `(0,2,0.9)` → `(-0.9, 0, 2)`; `(0,1,0.5)` → `(-0.5, 0, 1)`; `(2,3,0.5)` → `(-0.5, 2, 3)` |
+| 3 | Orden resultante | `(0,2,0.9)`, `(0,1,0.5)`, `(2,3,0.5)`. El empate de 0.5 se rompe por $i$: gana `(0,1)` |
+| 4 | `take(2)` | `Vector((0,2,0.9), (0,1,0.5))` |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as ranking(ss, 0.3, 2)
+    participant F as filter(_._3 mayor o igual que umbral)
+    participant S as sortBy(-s, i, j)
+    participant T as take(2)
+
+    Main->>F: 4 mediciones
+    F-->>Main: 3 mediciones
+    Main->>S: ordena por clave
+    S-->>Main: (0,2,0.9), (0,1,0.5), (2,3,0.5)
+    Main->>T: primeras 2
+    T-->>Main: (0,2,0.9), (0,1,0.5)
+```
+
+#### Resultado
+
+```
+ranking(mediciones del Corpus B, 0.3, 5) -> Vector((0,1,0.75), (2,3,0.5))
+ranking(Vector((2,3,0.5), (0,1,0.5), (0,2,0.9), (1,3,0.1)), 0.3, 2)
+-> Vector((0,2,0.9), (0,1,0.5))
+```
+
+### 7.2. Función `detectarDirecto`
+
+#### Descripción
+
+Es la solución directa: calcula las huellas, compara las $n(n-1)/2$ parejas y arma el ranking. No tiene lógica propia, sino que compone las funciones anteriores:
+
+```
+ranking( similitudes( huellas(c, k), parejas(n) ), umbral, p )
+```
+
+Se calcula `hs = huellas(c, k)` una sola vez, y de ahí sale `hs.length` como número de documentos para generar las parejas.
+
+#### Código
+
+Scala
+
+```scala
+def detectarDirecto(c: Corpus, k: Int, umbral: Double,
+                    p: Int): Vector[Medicion] = {
+  val hs = huellas(c, k)
+  ranking(similitudes(hs, parejas(hs.length)), umbral, p)
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus B con `k = 3`, `umbral = 0.3` y `p = 5`.
+
+| Etapa | Función | Resultado |
+|-------|---------|-----------|
+| 1 | `huellas(c, 3)` | 4 huellas de tamaños 7, 7, 6 y 6 |
+| 2 | `parejas(4)` | 6 parejas |
+| 3 | `similitudes(hs, ps)` | 6 mediciones (todas las parejas se comparan) |
+| 4 | `ranking(ss, 0.3, 5)` | `Vector((0,1,0.75), (2,3,0.5))` |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as detectarDirecto(c, 3, 0.3, 5)
+    participant H as huellas
+    participant P as parejas
+    participant S as similitudes
+    participant R as ranking
+
+    Main->>H: huellas(c, 3)
+    H-->>Main: Vector de 4 huellas
+    Main->>P: parejas(4)
+    P-->>Main: 6 parejas
+    Main->>S: similitudes(hs, ps)
+    S-->>Main: 6 mediciones
+    Main->>R: ranking(ss, 0.3, 5)
+    R-->>Main: (0,1,0.75), (2,3,0.5)
+```
+
+#### Resultado
+
+```
+detectarDirecto(corpusB, 3, 0.3, 5) -> Vector((0,1,0.75), (2,3,0.5))
+```
+
+### 7.3. Función `detectarConIndice`
+
+#### Descripción
+
+Es la solución con índice. Igual que la directa, pero entre las huellas y las comparaciones intercala el índice invertido y solo compara las parejas candidatas:
+
+```
+ranking( similitudes( hs, parejasCandidatas( indiceInvertido(hs) ) ), umbral, p )
+```
+
+La idea de fondo es que una pareja que no es candidata comparte cero fragmentos, así que su similitud es 0 sin necesidad de calcularla. Por eso, para todo $\tau > 0$ las dos soluciones deben dar el mismo ranking.
+
+#### Código
+
+Scala
+
+```scala
+def detectarConIndice(c: Corpus, k: Int, umbral: Double,
+                      p: Int): Vector[Medicion] = {
+  val hs = huellas(c, k)
+  ranking(similitudes(hs, parejasCandidatas(indiceInvertido(hs))), umbral, p)
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el mismo Corpus B con `k = 3`, `umbral = 0.3` y `p = 5`.
+
+| Etapa | Función | Resultado |
+|-------|---------|-----------|
+| 1 | `huellas(c, 3)` | 4 huellas de tamaños 7, 7, 6 y 6 |
+| 2 | `indiceInvertido(hs)` | 16 fragmentos distintos, 10 de ellos presentes en dos documentos (6 en `{0, 1}` y 4 en `{2, 3}`) |
+| 3 | `parejasCandidatas(idx)` | `Vector((0,1), (2,3))`: solo 2 de las 6 parejas |
+| 4 | `similitudes(hs, candidatas)` | `Vector((0,1,0.75), (2,3,0.5))`: solo se calculan 2 similitudes |
+| 5 | `ranking(ss, 0.3, 5)` | `Vector((0,1,0.75), (2,3,0.5))` |
+
+El resultado es igual al de `detectarDirecto`, pero se calcularon 2 índices de Jaccard en lugar de 6.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as detectarConIndice(c, 3, 0.3, 5)
+    participant H as huellas
+    participant I as indiceInvertido
+    participant C as parejasCandidatas
+    participant S as similitudes
+    participant R as ranking
+
+    Main->>H: huellas(c, 3)
+    H-->>Main: Vector de 4 huellas
+    Main->>I: indiceInvertido(hs)
+    I-->>Main: Map de 16 fragmentos
+    Main->>C: parejasCandidatas(idx)
+    C-->>Main: (0,1), (2,3)
+    Main->>S: similitudes(hs, candidatas)
+    S-->>Main: (0,1,0.75), (2,3,0.5)
+    Main->>R: ranking(ss, 0.3, 5)
+    R-->>Main: (0,1,0.75), (2,3,0.5)
+```
+
+#### Resultado
+
+```
+detectarConIndice(corpusB, 3, 0.3, 5) -> Vector((0,1,0.75), (2,3,0.5))
+```
+
+----------
