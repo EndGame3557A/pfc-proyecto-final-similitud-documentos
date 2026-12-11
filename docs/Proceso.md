@@ -1368,4 +1368,171 @@ sequenceDiagram
 ```
 detectarDirectoPar(corpusB, 3, 0.3, 5, 2) -> Vector((0,1,0.75), (2,3,0.5))
 ```
+### 8.6. Función `detectarConIndicePar`
 
+#### Descripción
+
+Es la solución con índice y paralelismo. A diferencia de la anterior, aquí cada etapa necesita el resultado de la etapa previa, así que las etapas se encadenan en secuencia y el paralelismo está **dentro** de algunas de ellas:
+
+| Etapa | Función | ¿Se reparte? |
+|-------|---------|--------------|
+| 1 | `huellasPar(c, k)` | Sí, en dos mitades |
+| 2 | `indiceInvertidoPar(hs)` | Sí, en dos mitades |
+| 3 | `parejasCandidatas(indice)` | **No**, es secuencial |
+| 4 | `similitudesPar(hs, ps, corte)` | Sí, dividir y vencer, pero solo sobre las candidatas |
+| 5 | `ranking(...)` | **No**, es secuencial |
+
+Las etapas 3 y 5 no se paralelizan. Esto importa para el análisis de rendimiento: cuando el índice descarta casi todas las parejas, la etapa 4 tiene poco trabajo para repartir y las etapas secuenciales pesan más. Ese efecto se mide y se discute en el informe de paralelización.
+
+#### Código
+
+Scala
+
+```scala
+def detectarConIndicePar(c: Corpus, k: Int, umbral: Double, p: Int,
+                         corte: Int): Vector[Medicion] = {
+  val hs = huellasPar(c,k)
+  val indice = indiceInvertidoPar(hs)
+  val ps = parejasCandidatas(indice)
+  ranking(similitudesPar(hs,ps,corte),umbral,p)
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus B con `k = 3`, `umbral = 0.3`, `p = 5` y `corte = 2`.
+
+| Etapa | Función | Resultado |
+|-------|---------|-----------|
+| 1 | `huellasPar(c, 3)` | 4 huellas de tamaños 7, 7, 6 y 6 |
+| 2 | `indiceInvertidoPar(hs)` (`m = 2`, mitades `(H0, H1)` y `(H2, H3)`, la derecha desplazada en 2) | Índice con 16 fragmentos |
+| 3 | `parejasCandidatas(indice)` | `Vector((0,1), (2,3))` |
+| 4 | `similitudesPar(hs, ps, 2)` | Con 2 parejas y `corte = 2`, entra por el caso base: `Vector((0,1,0.75), (2,3,0.5))` |
+| 5 | `ranking(ss, 0.3, 5)` | `Vector((0,1,0.75), (2,3,0.5))` |
+
+En la etapa 2, la mitad derecha `(H2, H3)` se numera localmente como 0 y 1, y el desplazamiento `m = 2` las lleva a 2 y 3, que son sus posiciones reales. De no hacerlo, `(2,3)` jamás aparecería como candidata.
+
+En la etapa 4 no hay reparto porque el tramo ya cabe en el corte. Con corpus más grandes, donde hay muchas candidatas, sí habría árbol de llamados.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as detectarConIndicePar(c, 3, 0.3, 5, 2)
+    participant H as huellasPar
+    participant I as indiceInvertidoPar
+    participant C as parejasCandidatas
+    participant S as similitudesPar
+    participant R as ranking
+
+    Main->>H: huellasPar(c, 3)
+    Note over H: dos mitades en paralelo
+    H-->>Main: hs, 4 huellas
+    Main->>I: indiceInvertidoPar(hs)
+    Note over I: dos mitades en paralelo y fusionar
+    I-->>Main: índice de 16 fragmentos
+    Main->>C: parejasCandidatas(indice)
+    Note over C: secuencial
+    C-->>Main: (0,1), (2,3)
+    Main->>S: similitudesPar(hs, ps, 2)
+    Note over S: 2 parejas, no mayor que el corte, caso base
+    S-->>Main: (0,1,0.75), (2,3,0.5)
+    Main->>R: ranking(ss, 0.3, 5)
+    Note over R: secuencial
+    R-->>Main: (0,1,0.75), (2,3,0.5)
+```
+
+#### Resultado
+
+```
+detectarConIndicePar(corpusB, 3, 0.3, 5, 2) -> Vector((0,1,0.75), (2,3,0.5))
+```
+
+----------
+
+## 9. Diagramas del proceso
+
+### 9.1. Flujo general de las funciones
+
+```mermaid
+flowchart TD
+    T["Texto"] --> N["normalizar"]
+    N --> D["Corpus de documentos"]
+    D --> F["fragmentos"]
+    F --> HU["huella y huellas"]
+    HU --> HP["huellasPar"]
+    HU --> IDX["indiceInvertido"]
+    HP --> IP["indiceInvertidoPar"]
+    IDX --> PC["parejasCandidatas"]
+    IP --> PC
+    PAR["parejas"] --> SIM["similitudes"]
+    PC --> SIM
+    HU --> SIM
+    SIM --> SP["similitudesPar"]
+    SIM --> RK["ranking"]
+    SP --> RK
+    RK --> OUT["Ranking de parejas sospechosas"]
+```
+
+### 9.2. Dos soluciones secuenciales y dos paralelas
+
+```mermaid
+flowchart LR
+    subgraph DIR["detectarDirecto"]
+        direction LR
+        D1["huellas"] --> D2["parejas: todas"] --> D3["similitudes"] --> D4["ranking"]
+    end
+    subgraph IND["detectarConIndice"]
+        direction LR
+        I1["huellas"] --> I2["indiceInvertido"] --> I3["parejasCandidatas"] --> I4["similitudes"] --> I5["ranking"]
+    end
+```
+
+### 9.3. Árbol de llamados de `similitudesPar`
+
+El diagrama muestra el reparto de la traza de la sección 8.2 (6 parejas y `corte = 2`).
+
+```mermaid
+flowchart TD
+    A["A: 6 parejas<br/>6 mayor que 2, se parte en 3 y 3"]
+    B["B: 3 parejas<br/>se parte en 1 y 2"]
+    C["C: 3 parejas<br/>se parte en 1 y 2"]
+    D["D: 1 pareja<br/>similitudes"]
+    E["E: 2 parejas<br/>similitudes"]
+    F["F: 1 pareja<br/>similitudes"]
+    G["G: 2 parejas<br/>similitudes"]
+    A -->|"parallel"| B
+    A -->|"parallel"| C
+    B -->|"parallel"| D
+    B -->|"parallel"| E
+    C -->|"parallel"| F
+    C -->|"parallel"| G
+```
+
+Los resultados se combinan de abajo hacia arriba con `++`: primero `D ++ E` en B y `F ++ G` en C, y luego `B ++ C` en A.
+
+### 9.4. Partes paralelas y secuenciales de `detectarConIndicePar`
+
+```mermaid
+flowchart LR
+    H["huellasPar<br/>paralelo"] --> I["indiceInvertidoPar<br/>paralelo"]
+    I --> C["parejasCandidatas<br/>secuencial"]
+    C --> S["similitudesPar<br/>paralelo"]
+    S --> R["ranking<br/>secuencial"]
+```
+
+### 9.5. Fusión de índices con desplazamiento
+
+```mermaid
+flowchart TD
+    HS["hs: H0, H1, H2"] --> L["mitad izquierda: H0"]
+    HS --> RT["mitad derecha: H1, H2"]
+    L --> IL["índice a: posiciones 0"]
+    RT --> IR["índice local: posiciones 0 y 1"]
+    IR --> SH["se suma m = 1: posiciones 1 y 2"]
+    IL --> FU["fusionar: unión de conjuntos"]
+    SH --> FU
+    FU --> OUT["índice completo de 9 fragmentos"]
+```
+
+----------
