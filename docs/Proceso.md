@@ -934,3 +934,208 @@ detectarConIndice(corpusB, 3, 0.3, 5) -> Vector((0,1,0.75), (2,3,0.5))
 ```
 
 ----------
+## 8. Versiones paralelas
+
+Todas las versiones paralelas usan `parallel` del paquete `common`. La expresión `parallel(a, b)` evalúa `a` y `b` al mismo tiempo y devuelve la pareja `(resultadoA, resultadoB)` solo cuando las dos terminaron. Por eso la pareja que devuelve se puede desestructurar con `val (x, y) = parallel(...)`.
+
+Dos tipos de paralelismo aparecen en el proyecto:
+
+- **Paralelismo de datos**: la misma operación sobre partes distintas de los datos (`huellasPar`, `indiceInvertidoPar`).
+- **Paralelismo de tareas**: tareas distintas que no dependen entre sí (`detectarDirectoPar`) y reparto recursivo de las comparaciones (`similitudesPar`).
+
+### 8.1. Función `huellasPar`
+
+#### Descripción
+
+Cada documento se resume por separado, sin mirar a los demás, así que es paralelismo de datos en su forma más directa. La función parte el corpus en dos mitades, resume cada una con la función secuencial `huellas` y concatena los resultados.
+
+| Parte | Qué hace |
+|-------|----------|
+| `val m = c.size / 2` | Calcula el punto de corte. |
+| `c.slice(0, m)` y `c.slice(m, c.size)` | Las dos mitades. No comparten documentos y juntas cubren todo el corpus. |
+| `parallel(huellas(..., k), huellas(..., k))` | Resume las dos mitades a la vez. |
+| `a ++ b` | Concatena primero la mitad izquierda y luego la derecha, de modo que el orden original se conserva. |
+
+No es recursiva: el reparto se hace una sola vez en dos mitades.
+
+#### Código
+
+Scala
+
+```scala
+def huellasPar(c: Corpus, k: Int): Vector[Huella] = {
+  val m = c.size/2
+  val (a,b) = parallel(
+    huellas(c.slice(0,m),k), huellas(c.slice(m,c.size),k)
+  )
+  a ++ b
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus A con $k = 3$ (3 documentos).
+
+| Paso | Operación | Resultado |
+|------|-----------|-----------|
+| 1 | `m = 3 / 2` | 1 |
+| 2 | Mitad izquierda: `c.slice(0, 1)` | `Vector(d0)` |
+| 3 | Mitad derecha: `c.slice(1, 3)` | `Vector(d1, d2)` |
+| 4 | Tarea 1: `huellas(Vector(d0), 3)` | `Vector(H0)` |
+| 4 | Tarea 2 (a la vez): `huellas(Vector(d1, d2), 3)` | `Vector(H1, H2)` |
+| 5 | `a ++ b` | `Vector(H0, H1, H2)` |
+
+Es el mismo resultado de `huellas(corpusA, 3)`, en el mismo orden.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as huellasPar(c, 3)
+    participant T1 as huellas(Vector(d0), 3)
+    participant T2 as huellas(Vector(d1, d2), 3)
+
+    Note over Main: m = 3 / 2 = 1
+    Main->>T1: mitad izquierda (en paralelo con T2)
+    Main->>T2: mitad derecha (en paralelo con T1)
+    T1-->>Main: Vector(H0)
+    T2-->>Main: Vector(H1, H2)
+    Note over Main: a ++ b conserva el orden
+    Note over Main: return Vector(H0, H1, H2)
+```
+
+#### Resultado
+
+```
+huellasPar(corpusA, 3) -> Vector(H0, H1, H2)
+```
+
+Con un corpus de 0 o 1 documentos funciona igual: `m = 0` y una de las mitades queda vacía.
+
+### 8.2. Función `similitudesPar`
+
+#### Descripción
+
+Aquí está el grueso del trabajo, porque el número de parejas crece con el cuadrado del número de documentos. Se reparte con **dividir y vencer** sobre el vector de parejas:
+
+| Caso | Condición | Qué hace |
+|------|-----------|----------|
+| Base | `ps.size <= corte \|\| corte <= 0` | Resuelve secuencialmente con `similitudes(hs, ps)`. |
+| Recursivo | `ps.size > corte` y `corte > 0` | Parte `ps` en dos mitades, las resuelve con `parallel` y concatena con `++`. |
+
+**Tipo de recursión: binaria (en árbol).** Cada llamado recursivo genera dos llamados, y la concatenación `a ++ b` queda pendiente hasta que ambos terminan, de modo que no es de cola.
+
+**Justificación de los casos y terminación:**
+
+- Si `corte >= 1` y el tramo tiene más de `corte` parejas, entonces tiene al menos 2. Por eso $m = \lfloor |ps| / 2 \rfloor \ge 1$ y las dos mitades son no vacías y estrictamente más cortas que el tramo original. La recursión termina porque cada llamado trabaja sobre un vector más corto.
+- Si `corte <= 0` se resuelve todo en secuencial, sin repartir. Este caso evita una recursión que nunca llegaría a su base.
+- Todas las ramas comparten el mismo `hs`, que solo se lee. Como los datos son inmutables, las tareas paralelas no pueden interferir entre sí.
+- `a ++ b` conserva el orden de `ps`, de modo que el resultado sale en el mismo orden que el de la versión secuencial.
+
+El valor de `corte` decide cuánto se reparte. Con un corte grande hay pocas tareas y se desaprovechan núcleos. Con uno pequeño hay muchas tareas y el costo de crearlas empieza a pesar. Ese análisis con tiempos medidos se presenta en el informe de paralelización.
+
+#### Código
+
+Scala
+
+```scala
+def similitudesPar(hs: Vector[Huella], ps: Vector[Pareja],
+                   corte: Int): Vector[Medicion] = {
+  if(ps.size <= corte || corte <= 0) similitudes(hs,ps)
+  else {
+    val m = ps.size/2
+    val (a,b) = parallel(
+    similitudesPar(hs,ps.slice(0,m),corte), similitudesPar(hs,ps.slice(m,ps.size),corte)
+  )
+    a++b
+  }
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el Corpus B con $k = 3$, `ps = parejas(4)` (6 parejas) y `corte = 2`. Las huellas $H_0, \dots, H_3$ son las del Corpus B.
+
+Los llamados se nombran de la `A` a la `G`:
+
+| Llamado | Tramo de parejas | Tamaño | ¿Tamaño > 2? | Acción |
+|---------|------------------|--------|--------------|--------|
+| A | `(0,1)`, `(0,2)`, `(0,3)`, `(1,2)`, `(1,3)`, `(2,3)` | 6 | Sí | `m = 3`: se parte en B y C, que van en paralelo |
+| B | `(0,1)`, `(0,2)`, `(0,3)` | 3 | Sí | `m = 1`: se parte en D y E |
+| C | `(1,2)`, `(1,3)`, `(2,3)` | 3 | Sí | `m = 1`: se parte en F y G |
+| D | `(0,1)` | 1 | No | `similitudes` → `(0,1,0.75)` |
+| E | `(0,2)`, `(0,3)` | 2 | No | `similitudes` → `(0,2,0.0)`, `(0,3,0.0)` |
+| F | `(1,2)` | 1 | No | `similitudes` → `(1,2,0.0)` |
+| G | `(1,3)`, `(2,3)` | 2 | No | `similitudes` → `(1,3,0.0)`, `(2,3,0.5)` |
+
+B y C se ejecutan en paralelo entre sí. Dentro de B, D y E también van en paralelo, y dentro de C lo hacen F y G. Las cuatro hojas (D, E, F y G) son las únicas que calculan índices de Jaccard.
+
+#### Estado de la pila
+
+Cada tarea tiene su propia pila. Esta tabla muestra los marcos activos en la rama de B (la de C es simétrica):
+
+| Paso | Marcos activos en la rama de B (de abajo hacia arriba) | Acción |
+|------|--------------------------------------------------------|--------|
+| 1 | `similitudesPar(A)` | A parte el tramo y lanza B y C. |
+| 2 | `similitudesPar(A)`, `similitudesPar(B)` | B parte su tramo y lanza D y E. |
+| 3 | `similitudesPar(A)`, `similitudesPar(B)`, `similitudesPar(D)` | D es base: calcula `(0,1,0.75)`. |
+| 4 | `similitudesPar(A)`, `similitudesPar(B)`, `similitudesPar(E)` | E es base: calcula `(0,2,0.0)`, `(0,3,0.0)`. |
+| 5 | `similitudesPar(A)`, `similitudesPar(B)` | B combina `D ++ E`. |
+| 6 | `similitudesPar(A)` | A combina `B ++ C` cuando las dos ramas terminaron. |
+
+La profundidad máxima de la pila de una rama es $\lceil \log_2(6 / 2) \rceil + 1$ marcos de `similitudesPar`, que crece como $\log_2$ del tamaño y no como el tamaño mismo.
+
+#### Combinación de los resultados
+
+| Llamado | Combinación | Resultado |
+|---------|-------------|-----------|
+| B | `D ++ E` | `Vector((0,1,0.75), (0,2,0.0), (0,3,0.0))` |
+| C | `F ++ G` | `Vector((1,2,0.0), (1,3,0.0), (2,3,0.5))` |
+| A | `B ++ C` | `Vector((0,1,0.75), (0,2,0.0), (0,3,0.0), (1,2,0.0), (1,3,0.0), (2,3,0.5))` |
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant A as A: 6 parejas
+    participant B as B: 3 parejas
+    participant C as C: 3 parejas
+    participant D as D: 1 pareja
+    participant E as E: 2 parejas
+    participant F as F: 1 pareja
+    participant G as G: 2 parejas
+
+    Note over A: 6 es mayor que el corte 2, m = 3
+    A->>B: mitad izquierda (en paralelo con C)
+    A->>C: mitad derecha (en paralelo con B)
+    Note over B: 3 es mayor que 2, m = 1
+    B->>D: primera parte (en paralelo con E)
+    B->>E: segunda parte (en paralelo con D)
+    D-->>B: return (0,1,0.75), caso base
+    E-->>B: return (0,2,0.0), (0,3,0.0), caso base
+    Note over B: B = D ++ E
+    Note over C: 3 es mayor que 2, m = 1
+    C->>F: primera parte (en paralelo con G)
+    C->>G: segunda parte (en paralelo con F)
+    F-->>C: return (1,2,0.0), caso base
+    G-->>C: return (1,3,0.0), (2,3,0.5), caso base
+    Note over C: C = F ++ G
+    B-->>A: return 3 mediciones
+    C-->>A: return 3 mediciones
+    Note over A: A = B ++ C
+```
+
+#### Resultado
+
+```
+similitudesPar(hs, parejas(4), 2)
+-> Vector((0,1,0.75), (0,2,0.0), (0,3,0.0), (1,2,0.0), (1,3,0.0), (2,3,0.5))
+```
+
+Es idéntico a `similitudes(hs, parejas(4))`, con las mismas mediciones en el mismo orden.
+
+Casos particulares:
+
+- Con `corte >= ps.size` no se reparte nada: se llama directamente a `similitudes`.
+- Con `corte = 1` se parte hasta llegar a tramos de una sola pareja.
+- Con `corte <= 0` se resuelve todo en secuencial.
