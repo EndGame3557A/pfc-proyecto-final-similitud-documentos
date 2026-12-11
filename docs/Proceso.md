@@ -49,6 +49,43 @@ Las demás funciones se resuelven con funciones de alto orden (`map`, `filter`, 
 | `detectarDirectoPar` y `detectarConIndicePar` | No | `parallel` y composición |
 
 ----------
+## 2. Contexto y modelo de datos
 
+Los tipos son los que entrega el profesor y no se modifican:
+
+```scala
+type Fragmento = Vector[String]
+type Documento = (String, Vector[String])
+type Corpus    = Vector[Documento]
+type Huella    = Set[Fragmento]
+type Indice    = Map[Fragmento, Set[Int]]
+type Pareja    = (Int, Int)
+type Medicion  = (Int, Int, Double)
+```
+
+Para las trazas se usan los dos corpus pequeños del enunciado, siempre con $k = 3$.
+
+**Corpus A** (el del Ejemplo 1):
+
+| Documento | Texto | Palabras | Fragmentos de 3 |
+|-----------|-------|----------|-----------------|
+| d0 | el gato duerme en el sofa | 6 | 4 |
+| d1 | el gato duerme en la alfombra | 6 | 4 |
+| d2 | la lluvia moja el parque | 5 | 3 |
+
+**Corpus B** (el del Ejemplo 2):
+
+| Documento | Texto | Palabras | Fragmentos de 3 |
+|-----------|-------|----------|-----------------|
+| d0 | la funcion recursiva termina cuando llega al caso base | 9 | 7 |
+| d1 | toda funcion recursiva termina cuando llega al caso base | 9 | 7 |
+| d2 | el paralelismo divide el trabajo en tareas independientes | 8 | 6 |
+| d3 | el paralelismo divide el trabajo en hilos independientes | 8 | 6 |
+
+Se escribe $H_i$ para la huella del documento $d_i$. Del enunciado se sabe que en el Corpus B $J(H_0, H_1) = 0{,}75$, $J(H_2, H_3) = 0{,}5$ y las otras cuatro parejas valen 0.
+
+Un detalle que conviene tener presente: el orden en que Scala recorre un `Set` o un `Map` no está garantizado, así que en las trazas el orden de los elementos de un conjunto es solo ilustrativo. Lo que sí es exacto es el contenido de cada conjunto.
+
+----------
 
 
