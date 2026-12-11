@@ -170,3 +170,122 @@ normalizar("¡El gato, duerme en el SOFA!")
 ```
 
 Casos particulares: una cadena vacía o formada solo por signos da `Vector()`. Las letras con tilde (por ejemplo `á`) cuentan como letras y se conservan.
+
+## 3.2. Función `fragmentos`
+
+#### Descripción
+
+`fragmentos` devuelve los $t - k + 1$ fragmentos de $k$ palabras consecutivas, en el orden en que aparecen, o el vector vacío si el documento tiene menos de $k$ palabras. El enunciado pide resolverla de forma recursiva.
+
+Se resuelve con una función interna `aux(resto, acc)`:
+
+- `resto` es lo que falta por recorrer del vector de palabras.
+- `acc` es el acumulador con los fragmentos ya construidos.
+
+| Caso | Condición | Qué hace |
+|------|-----------|----------|
+| Base | `resto.length < k` | Ya no cabe un fragmento completo: devuelve `acc`. |
+| Recursivo | `resto.length >= k` | Agrega `resto.take(k)` a `acc` y sigue con `resto.tail`. |
+
+**Tipo de recursión: de cola (lineal).** La llamada recursiva es lo último que hace la función y no queda ninguna operación pendiente: el resultado parcial viaja en el acumulador y, cuando se llega al caso base, ese acumulador ya es la respuesta final. La anotación `@scala.annotation.tailrec` hace que el compilador verifique esto y reutilice el mismo marco de pila en cada paso.
+
+**Justificación de los casos:**
+
+- *Caso recursivo.* Si quedan al menos $k$ palabras, las primeras $k$ forman un fragmento completo que empieza en la posición actual. Al quitar la primera palabra con `tail`, el siguiente fragmento queda al inicio.
+- *Terminación.* Cada llamada trabaja sobre un `resto` con una palabra menos, de modo que la longitud baja de a 1 y tarde o temprano es menor que $k$. Esto ocurre después de exactamente $t - k + 1$ llamadas recursivas, que es el número de fragmentos.
+- *Caso base.* Con menos de $k$ palabras no se puede formar otro fragmento. Si desde el inicio $t < k$, se devuelve el acumulador vacío.
+
+Se asume $k \ge 1$, como pide el enunciado.
+
+#### Código
+
+Scala
+
+```scala
+def fragmentos(ts: Vector[String], k: Int): Vector[Fragmento] = {
+  @scala.annotation.tailrec
+  def aux(resto: Vector[String], acc: Vector[Fragmento]): Vector[Fragmento] =
+    if (resto.length < k) acc
+    else aux(resto.tail, acc :+ resto.take(k))
+
+  aux(ts, Vector())
+}
+```
+
+#### Ejecución paso a paso
+
+Se usa el ejemplo:
+
+Scala
+
+```scala
+fragmentos(Vector("el", "gato", "duerme", "en", "el"), 3)
+```
+
+Son 5 palabras y $k = 3$, así que se esperan $5 - 3 + 1 = 3$ fragmentos. Para escribir menos se nombran:
+
+```
+F0 = Vector(el, gato, duerme)
+F1 = Vector(gato, duerme, en)
+F2 = Vector(duerme, en, el)
+```
+
+| Llamado | `resto` | `acc` | ¿`resto.length < 3`? | Qué ocurre |
+|---------|---------|-------|----------------------|------------|
+| `aux0` | `(el, gato, duerme, en, el)` | `()` | No (5) | Agrega `F0` y llama a `aux1` con el `tail`. |
+| `aux1` | `(gato, duerme, en, el)` | `(F0)` | No (4) | Agrega `F1` y llama a `aux2`. |
+| `aux2` | `(duerme, en, el)` | `(F0, F1)` | No (3) | Agrega `F2` y llama a `aux3`. |
+| `aux3` | `(en, el)` | `(F0, F1, F2)` | Sí (2) | Caso base: devuelve `acc`. |
+
+Hay cuatro llamados a `aux`: tres que agregan un fragmento y uno que corta. Los tres fragmentos coinciden con los $t - k + 1$ esperados.
+
+#### Estado de la pila
+
+Esta tabla muestra la pila lógica, es decir, los marcos que habría si cada llamado esperara al siguiente:
+
+| Paso | Pila (de abajo hacia arriba) | Acción |
+|------|------------------------------|--------|
+| 1 | `fragmentos` | Se llama a `aux0`. |
+| 2 | `fragmentos`, `aux0` | `aux0` agrega `F0` y llama a `aux1`. |
+| 3 | `fragmentos`, `aux0`, `aux1` | `aux1` agrega `F1` y llama a `aux2`. |
+| 4 | `fragmentos`, `aux0`, `aux1`, `aux2` | `aux2` agrega `F2` y llama a `aux3`. |
+| 5 | `fragmentos`, `aux0`, `aux1`, `aux2`, `aux3` | `aux3` es el caso base y devuelve `acc`. |
+| 6 | Se desapila todo sin operaciones pendientes | Cada llamado devuelve lo mismo que recibió. |
+
+Como `aux` es de cola, en la práctica la pila **no crece**: el compilador convierte cada llamada recursiva en un salto y reutiliza un único marco para `aux`. La pila real tiene siempre dos marcos (`fragmentos` y `aux`), sin importar el tamaño del documento. Por eso `@tailrec` no solo documenta la intención, sino que evita el desbordamiento de pila con documentos largos.
+
+#### Pila de llamados
+
+```mermaid
+sequenceDiagram
+    participant Main as fragmentos(ts, 3)
+    participant A0 as aux(resto de 5, acc vacío)
+    participant A1 as aux(resto de 4, acc con F0)
+    participant A2 as aux(resto de 3, acc con F0 y F1)
+    participant A3 as aux(resto de 2, acc con F0, F1 y F2)
+
+    Main->>A0: aux(ts, Vector())
+    A0->>A1: acc :+ F0, resto.tail
+    A1->>A2: acc :+ F1, resto.tail
+    A2->>A3: acc :+ F2, resto.tail
+    Note over A3: resto tiene menos de k palabras, caso base
+    A3-->>A2: return Vector(F0, F1, F2)
+    A2-->>A1: return Vector(F0, F1, F2)
+    A1-->>A0: return Vector(F0, F1, F2)
+    A0-->>Main: return Vector(F0, F1, F2)
+```
+
+#### Resultado
+
+```
+fragmentos(Vector("el", "gato", "duerme", "en", "el"), 3)
+-> Vector(Vector(el, gato, duerme), Vector(gato, duerme, en), Vector(duerme, en, el))
+```
+
+Casos particulares:
+
+- Con 2 palabras y $k = 3$, `aux` entra directamente por el caso base y devuelve `Vector()`.
+- Con exactamente $k$ palabras, se agrega un solo fragmento y el siguiente llamado tiene un `resto` de $k - 1$ palabras, que corta.
+- Con $k = 1$, cada palabra es un fragmento.
+
+----------
