@@ -1,131 +1,54 @@
-# Algoritmo Factorial con Recursión de Cola
+# Informe de proceso — Detección de similitud entre documentos
 
-## Definición del Algoritmo
+## Contenido
 
-```Scala
-def factorial(n: Int): BigInt = {
-  @annotation.tailrec
-  def loop(x: Int, acumulador: BigInt): BigInt = {
-    if (x <= 1) acumulador
-    else loop(x - 1, acumulador * x)
-  }
-  loop(n, 1)
-}
-```
+1. Introducción
+2. Contexto y modelo de datos
+3. Normalizar y fragmentar el texto
+4. Huellas y similitud entre dos documentos
+5. Parejas y comparación de parejas
+6. El índice invertido
+7. Ranking y soluciones completas secuenciales
+8. Versiones paralelas
+9. Diagramas del proceso
+10. El resultado no depende del reparto
+11. Uso de programación funcional
+12. Conclusiones
 
-* La función `factorial` calcula el factorial de un número `n` utilizando **recursión de cola**.
-* La función interna `loop` es la que hace la recursión:
+----------
 
-  * Recibe dos parámetros:
+## 1. Introducción
 
-    * `x`: el valor actual decreciente hasta llegar a 1.
-    * `acumulador`: donde se guarda el resultado parcial en cada paso.
-* El decorador `@annotation.tailrec` obliga a que la función sea optimizada como recursión de cola, es decir, **no se acumulan llamados en la pila**.
+El objetivo del proyecto es detectar qué documentos de un corpus se parecen entre sí. Cada documento se resume por el conjunto de sus fragmentos de $k$ palabras consecutivas (su huella) y dos documentos se comparan con el índice de Jaccard de sus huellas. Se implementan dos soluciones, la directa, que compara todas las parejas, y la que usa un índice invertido para descartar las parejas que no comparten nada. Después se construye una versión paralela de cada una con `parallel` del paquete `common`.
 
-## Explicación paso a paso
+El desarrollo respeta las reglas del curso: sin variables mutables, sin ciclos `while` y sin `return`. El `for` aparece solo con `yield`, de modo que el compilador lo traduce a `map`, `flatMap` y `filter`. La única función auxiliar (`aux`, dentro de `fragmentos`) está definida dentro de la función que la usa.
 
-### Caso base
+Cada función se documenta con las mismas partes: **Descripción**, **Código**, **Ejecución paso a paso**, **Pila de llamados** y **Resultado**. En el proyecto solo hay dos funciones recursivas, y son las que reciben la traza más detallada del estado de la pila:
 
-```Scala
-if (x <= 1) acumulador
-```
+- `fragmentos`, con su función interna `aux`, que usa **recursión de cola** con un acumulador.
+- `similitudesPar`, que usa **recursión binaria** de tipo dividir y vencer.
 
-Cuando `x` llega a `1`, la función retorna directamente el valor acumulado, evitando más llamadas.
+Las demás funciones se resuelven con funciones de alto orden (`map`, `filter`, `foldLeft`, `groupBy`, `sortBy`, entre otras). En ellas la pila tiene un solo marco por función y la traza muestra cómo se encadenan las funciones de orden superior.
 
-### Caso recursivo
+| Función | ¿Recursiva? | Herramienta principal |
+|---------|-------------|-----------------------|
+| `normalizar` | No | `map`, `split`, `filter` |
+| `fragmentos` | Sí, de cola (con `aux` y acumulador) | `@tailrec`, `take`, `tail` |
+| `huella` y `huellas` | No | `toSet`, `map` |
+| `jaccard` | No | `intersect`, `size` |
+| `parejas` | No | `for` con `yield` (`flatMap` y `map`) |
+| `similitudes` | No | `map` |
+| `indiceInvertido` | No | `for` con `yield`, `groupBy`, `map` |
+| `parejasCandidatas` | No | `for` con `yield`, `distinct`, `sorted` |
+| `ranking` | No | `filter`, `sortBy`, `take` |
+| `detectarDirecto` y `detectarConIndice` | No | composición de las anteriores |
+| `huellasPar` | No (un solo reparto en dos mitades) | `parallel`, `slice`, `++` |
+| `similitudesPar` | Sí, binaria (dividir y vencer) | `parallel`, `slice`, `++` |
+| `fusionar` | No | `foldLeft` |
+| `indiceInvertidoPar` | No (un solo reparto en dos mitades) | `parallel`, `map`, `fusionar` |
+| `detectarDirectoPar` y `detectarConIndicePar` | No | `parallel` y composición |
 
-```Scala
-loop(x - 1, acumulador * x)
-```
+----------
 
-En cada llamada:
-
-* Se reduce el valor de `x` en 1.
-* Se multiplica el acumulador por `x` y se pasa a la siguiente iteración.
-* Como es recursión de cola, la llamada recursiva es la **última instrucción** en ejecutarse, lo que permite a Scala optimizar la pila.
-
----
-
-## Llamados de pila en recursión de cola
-
-Ejemplo:
-
-```Scala
-factorial(5)
-```
-
-### Paso 1: Llamada inicial
-
-```Scala
-loop(5, 1)
-```
-
-### Paso 2: Primera iteración
-
-```Scala
-loop(4, 5)   // acumulador = 1 * 5
-```
-
-### Paso 3: Segunda iteración
-
-```Scala
-loop(3, 20)  // acumulador = 5 * 4
-```
-
-### Paso 4: Tercera iteración
-
-```Scala
-loop(2, 60)  // acumulador = 20 * 3
-```
-
-### Paso 5: Cuarta iteración
-
-```Scala
-loop(1, 120) // acumulador = 60 * 2
-```
-
-### Paso 6: Caso base
-
-```Scala
-return 120
-```
-
----
-
-## Diferencia con recursión normal
-
-* En **recursión normal** cada llamada queda en la pila esperando a que termine la siguiente, lo que puede causar desbordamiento si `n` es muy grande.
-* En **recursión de cola**, el compilador transforma el proceso en un **bucle optimizado**, por lo que no se guarda cada llamada en la pila y el algoritmo puede ejecutarse para valores muy grandes sin problema.
-
----
-
-## Ejemplo de uso
-
-```Scala
-val resultado = factorial(5)
-println(resultado)  // 120
-```
-
-El resultado de `factorial(5)` es `120`.
-
-
-## Diagrama de llamados de pila con recursión de cola
-
-```mermaid
-sequenceDiagram
-    participant Main as factorial(5)
-    participant L1 as loop(5, 1)
-    participant L2 as loop(4, 5)
-    participant L3 as loop(3, 20)
-    participant L4 as loop(2, 60)
-    participant L5 as loop(1, 120)
-
-    Main->>L1: llamada inicial
-    L1->>L2: tail call con (4, 5)
-    L2->>L3: tail call con (3, 20)
-    L3->>L4: tail call con (2, 60)
-    L4->>L5: tail call con (1, 120)
-    L5-->>Main: return 120
-```
 
 
