@@ -168,3 +168,12 @@ $$J(H_k(d_i), H_k(d_j)) = \frac{0}{|H_k(d_i) \cup H_k(d_j)|} = 0$$
 (o `0.0` si las dos huellas son vacías).
 
 Como `detectarDirecto` y `detectarConIndice` usan las mismas huellas y al final llaman a `ranking(..., umbral, p)` con `_._3 >= umbral`, cuando $\tau > 0$ las parejas que no son candidatas tienen similitud $0 < \tau$ y quedan descartadas igual en `detectarDirecto`. Así que ambas dan el mismo ranking para cualquier $\tau > 0$. Si $\tau = 0$, ya no dan lo mismo porque `detectarDirecto` sí mete parejas con similitud `0.0` hasta completar `p`.
+
+---
+
+## 3. Casos de prueba:
+
+Las pruebas están en `SimilitudTest.scala` y `SimilitudParTest.scala`, en la carpeta  `src/test/scala/proyecto/`:
+- **Pruebas secuenciales:** cada función tiene sus pruebas base más 5 pruebas propias que revisan casos vacíos, signos de puntuación, textos más cortos que $k$, fragmentos repetidos, división por cero en `jaccard`, desempates en `ranking` y el caso de umbral `0.0`.
+- **Pruebas con copias:** se usan `corpusConCopias` y `copiaParcial` con distintas fracciones para revisar que las copias salgan arriba en el ranking según qué tanto copian y que se respete el límite `p`.
+- **Pruebas paralelas:** `SimilitudParTest` comprueba que `huellasPar`, `similitudesPar`, `fusionar`, `indiceInvertidoPar`, `detectarDirectoPar` y `detectarConIndicePar` dan lo mismo que las versiones secuenciales.
