@@ -146,3 +146,25 @@ Filtra las mediciones con similitud mayor o igual al umbral, las ordena de mayor
 - `huellasPar`: parte el corpus en dos mitades, las calcula en paralelo y las pega con `a ++ b` en el mismo orden.
 - `similitudesPar`: si `ps.size <= corte || corte <= 0` llama a `similitudes`; si no, divide `ps` en dos, calcula ambas partes en paralelo y las une con `a ++ b`.
 - `indiceInvertidoPar`: calcula el índice de cada mitad en paralelo, a la mitad derecha le suma `+ m` en los índices de documentos para que coincidan con el corpus completo, y luego los une con `fusionar`.
+
+---
+
+## 2. Propiedades importantes del diseño
+
+### 2.1. Tamaño de la huella: $|H_k(d)| \le t - k + 1$
+Dado un documento $d$ con $t$ palabras y un tamaño de fragmento $k \ge 1$:
+- Si $t < k$, no hay fragmentos de tamaño $k$, entonces $H_k(d) = \emptyset$ y $|H_k(d)| = 0$.
+- Si $t \ge k$, salen $t - k + 1$ fragmentos consecutivos desde la posición $0$ hasta $t - k$. Como $H_k(d)$ es un conjunto de esos fragmentos, su tamaño nunca puede pasar de $t - k + 1$:
+  $$|H_k(d)| \le t - k + 1$$
+  La igualdad $|H_k(d)| = t - k + 1$ se cumple **si y solo si** no hay fragmentos repetidos en $d$, porque si algún fragmento se repite, al pasarlo a `Set` solo cuenta una vez y el tamaño queda menor.
+
+---
+
+### 2.2. Si $(i, j)$ no es candidata, su Jaccard es $0$ (y equivalencia con $\tau > 0$)
+Si una pareja `(i, j)` con `i < j` no está en las parejas candidatas, es porque no hay ningún fragmento `g` en el que aparezcan los dos documentos a la vez. Entonces su intersección es vacía:
+$$H_k(d_i) \cap H_k(d_j) = \emptyset \implies |H_k(d_i) \cap H_k(d_j)| = 0$$
+Por lo tanto:
+$$J(H_k(d_i), H_k(d_j)) = \frac{0}{|H_k(d_i) \cup H_k(d_j)|} = 0$$
+(o `0.0` si las dos huellas son vacías).
+
+Como `detectarDirecto` y `detectarConIndice` usan las mismas huellas y al final llaman a `ranking(..., umbral, p)` con `_._3 >= umbral`, cuando $\tau > 0$ las parejas que no son candidatas tienen similitud $0 < \tau$ y quedan descartadas igual en `detectarDirecto`. Así que ambas dan el mismo ranking para cualquier $\tau > 0$. Si $\tau = 0$, ya no dan lo mismo porque `detectarDirecto` sí mete parejas con similitud `0.0` hasta completar `p`.
