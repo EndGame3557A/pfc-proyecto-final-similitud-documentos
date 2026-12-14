@@ -76,3 +76,73 @@ Calcula $J(A, B) = \frac{\vert{}A \cap B\vert{}}{\vert{}A \cup B\vert{}}$, y $0.
 - `union` calcula $\vert{}A \cup B\vert{} = \vert{}A\vert{} + \vert{}B\vert{} - \vert{}A \cap B\vert{}$.
 - Si `union == 0` devuelve `0.0` para no dividir por cero; si no, divide `inter.toDouble / union`.
 
+---
+
+### 1.5. `parejas`
+```scala
+def parejas(n: Int): Vector[Pareja] =
+  (for {
+    i <- 0 until n
+    j <- (i + 1) until n
+  } yield (i, j)).toVector
+```
+Saca todas las parejas `(i, j)` con $0 \le i < j < n$ en orden, sin repetir y sin `(i, i)`. En total son:
+$$\sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n-1)}{2}$$
+Si `n` es $0$ o $1$, devuelve `Vector()`.
+
+---
+
+### 1.6. `similitudes`
+```scala
+def similitudes(hs: Vector[Huella], ps: Vector[Pareja]): Vector[Medicion] =
+  ps.map { case (i, j) => (i, j, jaccard(hs(i), hs(j))) }
+```
+Por cada pareja `(i, j)` en `ps`, calcula `(i, j, jaccard(hs(i), hs(j)))` y mantiene el orden de `ps`.
+
+---
+
+### 1.7. `indiceInvertido`
+```scala
+def indiceInvertido(hs: Vector[Huella]): Indice = {
+  val pares = for {
+    (h, i) <- hs.zipWithIndex
+    g <- h
+  } yield (g, i)
+  pares.groupBy(_._1).map { case (g, lista) => (g, lista.map(_._2).toSet) }
+}
+```
+Arma el mapa donde cada fragmento `g` apunta al conjunto de índices `i` de los documentos donde aparece. `hs.zipWithIndex` junta cada huella con su posición `i`, el `for` saca los pares `(g, i)`, `groupBy(_._1)` agrupa por fragmento `g` y `lista.map(_._2).toSet` arma el conjunto de documentos.
+
+---
+
+### 1.8. `parejasCandidatas`
+```scala
+def parejasCandidatas(idx: Indice): Vector[Pareja] = {
+  val todas = for {
+    docs <- idx.values.toVector
+    a <- docs
+    b <- docs
+    if a < b
+  } yield (a, b)
+  todas.distinct.sorted
+}
+```
+De cada conjunto `docs` del índice saca las parejas `(a, b)` con `a < b`. Con `.distinct` quita las parejas repetidas (cuando dos documentos comparten más de un fragmento) y con `.sorted` las deja ordenadas. Si ningún fragmento se repite entre dos documentos o más, da `Vector()`.
+
+---
+
+### 1.9. `ranking`
+```scala
+def ranking(ss: Vector[Medicion], umbral: Double, p: Int): Vector[Medicion] =
+  ss.filter(_._3 >= umbral)
+    .sortBy { case (i, j, s) => (-s, i, j) }
+    .take(p)
+```
+Filtra las mediciones con similitud mayor o igual al umbral, las ordena de mayor a menor similitud (`-s`), si hay empate ordena por `(i, j)` para que no cambie según el orden de entrada, y corta con `take(p)`.
+
+---
+
+### 1.10. Versiones paralelas (`SimilitudPar.scala`)
+- `huellasPar`: parte el corpus en dos mitades, las calcula en paralelo y las pega con `a ++ b` en el mismo orden.
+- `similitudesPar`: si `ps.size <= corte || corte <= 0` llama a `similitudes`; si no, divide `ps` en dos, calcula ambas partes en paralelo y las une con `a ++ b`.
+- `indiceInvertidoPar`: calcula el índice de cada mitad en paralelo, a la mitad derecha le suma `+ m` en los índices de documentos para que coincidan con el corpus completo, y luego los une con `fusionar`.
