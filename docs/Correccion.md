@@ -1,279 +1,179 @@
-# Ejemplo de informe de corrección
+# Informe de Corrección
 
-Fundamentos de Programación Funcional y Concurrente.
-Documento realizado por el docente Juan Francisco Díaz.
 
-## 1. Argumentar la corrección de programas recursivos
+## 1. Corrección de las funciones
 
-Sea $f : A \to B$ una función, y $A$ un conjunto definido recursivamente
-(recordar la definición de Matemáticas Discretas I), como por ejemplo los
-naturales o las listas.
-
-Sea $P_f$ un programa recursivo (lineal o en árbol) desarrollado en Scala (o en
-cualquier lenguaje de programación) hecho para calcular $f$:
-
+### 1.1. `normalizar`
 ```scala
-def Pf(a: A): B = { // Pf recibe a de tipo A, y devuelve f(a) de tipo B
-  ...
+def normalizar(texto: String): Vector[String] = {
+  texto.toLowerCase.map(c => if (c.isLetterOrDigit) c else ' ')
+    .split(' ')
+    .filter(_.nonEmpty)
+    .toVector
 }
 ```
+La función recibe una cadena $S$ y debe devolver el vector de palabras en minúsculas, sin signos de puntuación y sin vacías.
+- `toLowerCase` pasa todo a minúsculas.
+- `map` deja letras y dígitos tal cual, y cualquier otro carácter (signos, tildes raras o símbolos) lo vuelve `' '`.
+- `split(' ')` separa por espacios y `filter(_.nonEmpty)` borra las cadenas vacías `""` que salen cuando hay espacios o símbolos seguidos.
+- `.toVector` devuelve el vector final.
 
-¿Cómo argumentar que $P_f(a)$ siempre devuelve $f(a)$ como respuesta? Es decir,
-¿cómo argumentar que $P_f$ es correcto con respecto a su especificación?
+Si el texto está vacío o solo tiene símbolos, da `Vector()`.
 
-La respuesta es sencilla: demostrando el siguiente teorema.
+---
 
-```math
-\forall a \in A : P_f(a) == f(a)
-```
-
-Cuando uno tiene que demostrar que algo se cumple para todos los elementos de
-un conjunto definido recursivamente, es natural usar inducción estructural. En
-términos prácticos, esto significa demostrar que:
-
-- Para cada valor básico $a$ de $A$, se tiene que $P_f(a) == f(a)$.
-- Para cada valor $a \in A$ construido recursivamente a partir de otro(s)
-  valor(es) $a' \in A$, se tiene que
-  $P_f(a') == f(a') \rightarrow P_f(a) == f(a)$. (Esta es la hipótesis de
-  inducción).
-
-### Ejemplo: factorial recursivo
-
-Sea $f : \mathbb{N} \to \mathbb{N}$ la función que calcula el factorial de un
-número natural, es decir, $f(n) = n!$. Y sea $P_f$ el siguiente programa en
-Scala:
-
+### 1.2. `fragmentos`
 ```scala
-def Pf(n: Int): Int = { // Pf recibe n de tipo Int, y devuelve n! de tipo Int
-  if (n == 0) 1 else n * Pf(n - 1)
+def fragmentos(ts: Vector[String], k: Int): Vector[Fragmento] = {
+  @scala.annotation.tailrec
+  def aux(resto: Vector[String], acc: Vector[Fragmento]): Vector[Fragmento] =
+    if (resto.length < k) acc
+    else aux(resto.tail, acc :+ resto.take(k))
+
+  aux(ts, Vector())
 }
 ```
+Dado un vector $ts = \langle w_0, w_1, \dots, w_{t-1} \rangle$ de tamaño $t$ y un entero $k \ge 1$, debe dar los $t - k + 1$ fragmentos de tamaño $k$ si $t \ge k$, o `Vector()` si $t < k$, donde cada fragmento $i$ es $g_i = \langle w_i, \dots, w_{i+k-1} \rangle$.
 
-Vamos a demostrar que $\forall n \in \mathbb{N} : P_f(n) == n!$
+Como `aux` es recursiva de cola, la vemos como un proceso iterativo:
+- **Estado:** $s = (\text{resto}, \text{acc})$.
+- **Estado inicial:** $s_0 = (ts, \langle \rangle)$.
+- **Cuándo termina:** cuando `resto.length < k`.
+- **Invariante:** $\text{Inv}(\text{resto}, \text{acc}) \equiv \text{acc} = \langle g_0, \dots, g_{m-1} \rangle \land \text{resto} = \langle w_m, \dots, w_{t-1} \rangle$, con $0 \le m \le \max(0, t - k + 1)$.
+- **Paso siguiente:** $\text{transformar}((\text{resto}, \text{acc})) = (\text{resto.tail}, \text{acc} :+ \text{resto.take}(k))$.
 
-**Caso base:** $n = 0$
+Revisión de la iteración:
+1. Al inicio en $s_0 = (ts, \langle \rangle)$, tenemos $m = 0$, $\text{acc} = \langle \rangle$ y $\text{resto} = ts$, así que el invariante se cumple.
+2. Si `resto.length >= k` y vale el invariante, `resto.take(k)` es $g_m$, `acc :+ resto.take(k)` agrega $g_m$ al final y `resto.tail` queda desde $w_{m+1}$, manteniendo el invariante en el siguiente paso.
+3. Cuando `resto.length < k`, se acaba: si $t < k$ pasa desde el inicio y devuelve `Vector()`; si $t \ge k$, pasa cuando ya se metieron todos los fragmentos de $g_0$ hasta $g_{t-k}$.
+4. En cada llamada `resto.length` baja en $1$, así que siempre llega a terminar en un número finito de pasos.
 
-```math
-P_f(0) \rightarrow \text{if } (0 == 0)\ 1 \text{ else } 0 \ast P_f(-1) \rightarrow 1
-```
+---
 
-Por otro lado, $f(0) = 0! = 1$. Entonces $P_f(0) == f(0)$.
-
-**Caso de inducción:** $n = k + 1$, $k \geq 0$. Hay que demostrar:
-$P_f(k) == f(k) \rightarrow P_f(k + 1) == f(k + 1)$
-
-```math
-P_f(k+1) \rightarrow \text{if } (k+1 == 0)\ 1 \text{ else } (k+1) \ast P_f(k) \rightarrow (k+1) \ast P_f(k)
-```
-
-Usando la hipótesis de inducción (HI):
-
-```math
-\rightarrow (k+1) \ast k! = (k+1)!
-```
-
-Por lo tanto, $P_f(k + 1) == f(k + 1)$.
-
-Concluimos por inducción que $\forall n \in \mathbb{N} : P_f(n) == n!$
-
-### Ejemplo: el máximo de una lista
-
-Sea $f : \text{List}[\mathbb{N}] \to \mathbb{N}$ la función que calcula el
-máximo de una lista de enteros positivos, no vacía. Y sea $P_f$ el siguiente
-programa en Scala:
-
+### 1.3. `huella` y `huellas`
 ```scala
-def maxLin(l: List[Int]): Int = {
-  if (l.tail.isEmpty) l.head
-  else math.max(maxLin(l.tail), l.head)
+def huella(d: Documento, k: Int): Huella =
+  fragmentos(d._2, k).toSet
+
+def huellas(c: Corpus, k: Int): Vector[Huella] =
+  c.map(d => huella(d, k))
+```
+- `huella` saca los fragmentos de `d._2` con `fragmentos` y los pasa a `Set` con `.toSet`, quedando $H_k(d) = \{ g_i \mid 0 \le i \le t - k \}$ sin repetidos.
+- `huellas` aplica `huella(_, k)` a cada documento del corpus $C = \langle d_0, \dots, d_{n-1} \rangle$ en el mismo orden con `map`.
+
+---
+
+### 1.4. `jaccard`
+```scala
+def jaccard(h1: Huella, h2: Huella): Double = {
+  val inter = h1.intersect(h2).size
+  val union = h1.size + h2.size - inter
+  if (union == 0) 0.0 else inter.toDouble / union
 }
 ```
+Calcula $J(A, B) = \frac{\vert{}A \cap B\vert{}}{\vert{}A \cup B\vert{}}$, y $0.0$ si ambas huellas están vacías.
+- `inter` es el tamaño de la intersección $\vert{}A \cap B\vert{}$.
+- `union` calcula $\vert{}A \cup B\vert{} = \vert{}A\vert{} + \vert{}B\vert{} - \vert{}A \cap B\vert{}$.
+- Si `union == 0` devuelve `0.0` para no dividir por cero; si no, divide `inter.toDouble / union`.
 
-Demostraremos que:
+---
 
-```math
-\forall n \in \mathbb{N} \setminus \{0\} : P_f(\text{List}(a_1, a_2, \ldots, a_n)) == f(\text{List}(a_1, a_2, \ldots, a_n))
-```
-
-**Caso base:** $n = 1$
-
-```math
-P_f(\text{List}(a_1)) \rightarrow \text{if } \text{List}(a_1).\text{tail.isEmpty then } \text{List}(a_1).\text{head else } \ldots \rightarrow \text{List}(a_1).\text{head} \rightarrow a_1
-```
-
-Por otro lado, $f(\text{List}(a_1)) = a_1$. Entonces
-$P_f(\text{List}(a_1)) == f(\text{List}(a_1))$.
-
-**Caso de inducción:** $n = k + 1$, $k \geq 1$. Se debe demostrar:
-
-```math
-P_f(\text{List}(b_1, b_2, \ldots, b_k)) == f(\text{List}(b_1, b_2, \ldots, b_k)) \rightarrow P_f(\text{List}(a_1, a_2, \ldots, a_{k+1})) == f(\text{List}(a_1, a_2, \ldots, a_{k+1}))
-```
-
-Empecemos por calcular qué devuelve $P_f$ usando el modelo de sustitución:
-
-```math
-P_f(L) \rightarrow \text{if } L.\text{tail.isEmpty then } L.\text{head else math.max}(P_f(L.\text{tail}), L.\text{head})
-```
-
-```math
-\rightarrow \text{math.max}(P_f(\text{List}(a_2, \ldots, a_{k+1})), a_1)
-```
-
-Sea $b = P_f(\text{List}(a_2, \ldots, a_{k+1}))$; por la hipótesis de
-inducción, $b = f(\text{List}(a_2, \ldots, a_{k+1}))$. Hay dos posibilidades:
-
-- Si $\text{math.max}(b, a_1) = b$, entonces $b \geq a_1$ y
- $b == f(\text{List}(a_1, a_2, \ldots, a_{k+1}))$.
-- Si $\text{math.max}(b, a_1) = a_1$, entonces $a_1 \geq b$ y
- $a_1 == f(\text{List}(a_1, a_2, \ldots, a_{k+1}))$.
-
-Por lo tanto, $P_f(L) == f(L)$.
-
-Concluimos por inducción que:
-
-```math
-\forall n \in \mathbb{N} \setminus \{0\} : P_f(\text{List}(a_1, a_2, \ldots, a_n)) == f(\text{List}(a_1, a_2, \ldots, a_n))
-```
-
-## 2. Argumentar la corrección de programas iterativos
-
-Para argumentar la corrección de programas iterativos, se debe formalizar cómo
-es la iteración. Esto implica definir:
-
-- Cómo se representa un estado de la iteración, $s$.
-- Cuál es el estado inicial, $s_0$.
-- Cuál es el estado final (o cómo se reconoce que un estado es final): $s_f$.
-- Qué condición (o predicado) cumple todo estado: $\text{Inv}(s)$ (invariante
-  de la iteración).
-- El mecanismo para pasar de un estado al siguiente: $\text{transformar}(s)$.
-  Si $s_i$ es el estado $i$, entonces $\text{transformar}(s_i) = s_{i+1}$.
-
-Un programa iterativo tiene la siguiente forma:
-
+### 1.5. `parejas`
 ```scala
-def Pf(a: A): B = { // Pf recibe a de tipo A, y devuelve f(a) de tipo B
-  def Pf_iter(s: Estado): B =
-    if (esFinal(s)) respuesta(s) else Pf_iter(transformar(s))
-  Pf_iter(s0)
+def parejas(n: Int): Vector[Pareja] =
+  (for {
+    i <- 0 until n
+    j <- (i + 1) until n
+  } yield (i, j)).toVector
+```
+Saca todas las parejas `(i, j)` con $0 \le i < j < n$ en orden, sin repetir y sin `(i, i)`. En total son:
+$$\sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n-1)}{2}$$
+Si `n` es $0$ o $1$, devuelve `Vector()`.
+
+---
+
+### 1.6. `similitudes`
+```scala
+def similitudes(hs: Vector[Huella], ps: Vector[Pareja]): Vector[Medicion] =
+  ps.map { case (i, j) => (i, j, jaccard(hs(i), hs(j))) }
+```
+Por cada pareja `(i, j)` en `ps`, calcula `(i, j, jaccard(hs(i), hs(j)))` y mantiene el orden de `ps`.
+
+---
+
+### 1.7. `indiceInvertido`
+```scala
+def indiceInvertido(hs: Vector[Huella]): Indice = {
+  val pares = for {
+    (h, i) <- hs.zipWithIndex
+    g <- h
+  } yield (g, i)
+  pares.groupBy(_._1).map { case (g, lista) => (g, lista.map(_._2).toSet) }
 }
 ```
+Arma el mapa donde cada fragmento `g` apunta al conjunto de índices `i` de los documentos donde aparece. `hs.zipWithIndex` junta cada huella con su posición `i`, el `for` saca los pares `(g, i)`, `groupBy(_._1)` agrupa por fragmento `g` y `lista.map(_._2).toSet` arma el conjunto de documentos.
 
-Demostración de corrección:
+---
 
-- $\text{Inv}(s_0)$: el estado inicial cumple la condición invariante.
-- Si $(s_i \neq s_f \land \text{Inv}(s_i)) \rightarrow \text{Inv}(\text{transformar}(s_i))$:
-  el nuevo estado cumple la condición invariante si el estado anterior la
-  cumplía.
-- De lo anterior se concluye $\text{Inv}(s_f)$, es decir, el estado final
-  cumple la condición invariante. Luego,
-  $\text{Inv}(s_f) \rightarrow \text{respuesta}(s_f) == f(a)$.
-- Finalmente, demostrar que siempre se llega al estado final $s_f$. Esto
-  implica que
-  $P_f(a) == \text{iter}(s_0) == \text{respuesta}(s_f) == f(a)$.
-
-### Ejemplo: factorial iterativo
-
-Considere el siguiente programa iterativo en Scala para calcular la función
-factorial:
-
+### 1.8. `parejasCandidatas`
 ```scala
-def Pf(n: Int): Int = { // Pf recibe n de tipo Int, y devuelve n! de tipo Int
-  def Pf_iter(i: Int, n: Int, ac: Int): Int =
-    if (i > n) ac else Pf_iter(i + 1, n, i * ac)
-  Pf_iter(1, n, 1)
+def parejasCandidatas(idx: Indice): Vector[Pareja] = {
+  val todas = for {
+    docs <- idx.values.toVector
+    a <- docs
+    b <- docs
+    if a < b
+  } yield (a, b)
+  todas.distinct.sorted
 }
 ```
+De cada conjunto `docs` del índice saca las parejas `(a, b)` con `a < b`. Con `.distinct` quita las parejas repetidas (cuando dos documentos comparten más de un fragmento) y con `.sorted` las deja ordenadas. Si ningún fragmento se repite entre dos documentos o más, da `Vector()`.
 
-Este programa implementa el siguiente proceso iterativo:
+---
 
-- Un estado $s = (i, n, ac)$.
-- El estado inicial es $s_0 = (1, n, 1)$.
-- $(i, n, ac)$ es final si $i > n$, o lo que es lo mismo, si $i = n + 1$.
-- La invariante de ciclo es
-  $\text{Inv}(i, n, ac) \equiv i \leq n + 1 \land ac = (i-1)!$.
-  La invariante de ciclo es una relación que SIEMPRE se cumple en el ciclo.
-- $\text{transformar}((i, n, ac)) = (i+1, n, i \ast ac)$.
-
-Ahora, demostramos los puntos mencionados:
-
-**1.** $\text{Inv}(s_0)$: el estado inicial cumple la condición invariante.
-
-```math
-s_0 = (1, n, 1) \implies 1 \leq n + 1 \land 1 = 0!
-```
-
-**2.** La invariante se mantiene con la transformación de estados,
-$(s_i \neq s_f \land \text{Inv}(s_i)) \rightarrow \text{Inv}(\text{transformar}(s_i))$:
-
-1. Primer cambio, $i = i + 1$, lo que implica $ac = ((i+1) - 1)! = i!$.
-2. Segundo cambio, $ac = i \ast ac$, entonces $ac = (i - 1)! \ast i = i!$.
-3. Como se puede ver en ambos cambios indicados en la transformación, la
-   invariante se mantiene.
-
-**3.** $\text{Inv}(s_f) \rightarrow \text{respuesta}(s_f) == f(a)$
-
-```math
-(n + 1 \leq n + 1) \land ac = ((n+1)-1)! \rightarrow ac == n!
-```
-
-**4.** En cada paso, la componente $i$ del estado incrementa, acercándose a $n+1$.
-Después de $n$ iteraciones, se alcanza $n+1$.
-
-Esto implica que $P_f(n) == \text{iter}(1, n, 1) == n!$
-
-### Ejemplo: el máximo de una lista
-
-Se desea calcular el máximo de una lista de enteros positivos, no vacía. Sea
-$f : \text{List}[\mathbb{N}] \to \mathbb{N}$ la función que calcula ese valor.
-Y sea $P_f$ el siguiente programa en Scala:
-
+### 1.9. `ranking`
 ```scala
-def maxIt(l: List[Int]): Int = {
-  def maxAux(max: Int, l: List[Int]): Int = {
-    if (l.isEmpty) max
-    else maxAux(math.max(max, l.head), l.tail)
-  }
-  maxAux(l.head, l.tail)
-}
+def ranking(ss: Vector[Medicion], umbral: Double, p: Int): Vector[Medicion] =
+  ss.filter(_._3 >= umbral)
+    .sortBy { case (i, j, s) => (-s, i, j) }
+    .take(p)
 ```
+Filtra las mediciones con similitud mayor o igual al umbral, las ordena de mayor a menor similitud (`-s`), si hay empate ordena por `(i, j)` para que no cambie según el orden de entrada, y corta con `take(p)`.
 
-Este programa implementa el siguiente proceso iterativo:
+---
 
-- Un estado $s = (max, l)$ donde $l = \text{List}(a_i, a_{i+1}, \ldots, a_k)$
-  es una cola de $L$.
-- El estado inicial es
-  $s_0 = (L.\text{head}, L.\text{tail}) = (a_1, \text{List}(a_2, \ldots, a_k))$.
-- $s = (max, l)$ es final si $l$ es vacía.
-- $\text{Inv}(max, l) \equiv l = \text{List}(a_i, a_{i+1}, \ldots, a_k) \land max = f(\text{List}(a_1, a_2, \ldots, a_{i-1}))$.
-- $\text{transformar}((max, l)) = (nmax, l.\text{tail})$ donde $nmax = max$ si
-  $max \geq l.\text{head}$, y $nmax = l.\text{head}$ si no.
+### 1.10. Versiones paralelas (`SimilitudPar.scala`)
+- `huellasPar`: parte el corpus en dos mitades, las calcula en paralelo y las pega con `a ++ b` en el mismo orden.
+- `similitudesPar`: si `ps.size <= corte || corte <= 0` llama a `similitudes`; si no, divide `ps` en dos, calcula ambas partes en paralelo y las une con `a ++ b`.
+- `indiceInvertidoPar`: calcula el índice de cada mitad en paralelo, a la mitad derecha le suma `+ m` en los índices de documentos para que coincidan con el corpus completo, y luego los une con `fusionar`.
 
-Demostración de los puntos:
+---
 
-**1.** $\text{Inv}(s_0)$: el estado inicial cumple la condición invariante.
+## 2. Propiedades importantes del diseño
 
-```math
-s_0 = (a_1, \text{List}(a_2, \ldots, a_k)) \implies a_1 = f(\text{List}(a_1))
-```
+### 2.1. Tamaño de la huella: $|H_k(d)| \le t - k + 1$
+Dado un documento $d$ con $t$ palabras y un tamaño de fragmento $k \ge 1$:
+- Si $t < k$, no hay fragmentos de tamaño $k$, entonces $H_k(d) = \emptyset$ y $|H_k(d)| = 0$.
+- Si $t \ge k$, salen $t - k + 1$ fragmentos consecutivos desde la posición $0$ hasta $t - k$. Como $H_k(d)$ es un conjunto de esos fragmentos, su tamaño nunca puede pasar de $t - k + 1$:
+  $$|H_k(d)| \le t - k + 1$$
+  La igualdad $|H_k(d)| = t - k + 1$ se cumple **si y solo si** no hay fragmentos repetidos en $d$, porque si algún fragmento se repite, al pasarlo a `Set` solo cuenta una vez y el tamaño queda menor.
 
-**2.** $(s_i \neq s_f \land \text{Inv}(s_i)) \rightarrow \text{Inv}(\text{transformar}(s_i))$
+---
 
-```math
-\neg\, l.\text{isEmpty} \land l = \text{List}(a_i, a_{i+1}, \ldots, a_k) \land max = f(\text{List}(a_1, a_2, \ldots, a_{i-1}))
-```
+### 2.2. Si $(i, j)$ no es candidata, su Jaccard es $0$ (y equivalencia con $\tau > 0$)
+Si una pareja `(i, j)` con `i < j` no está en las parejas candidatas, es porque no hay ningún fragmento `g` en el que aparezcan los dos documentos a la vez. Entonces su intersección es vacía:
+$$H_k(d_i) \cap H_k(d_j) = \emptyset \implies |H_k(d_i) \cap H_k(d_j)| = 0$$
+Por lo tanto:
+$$J(H_k(d_i), H_k(d_j)) = \frac{0}{|H_k(d_i) \cup H_k(d_j)|} = 0$$
+(o `0.0` si las dos huellas son vacías).
 
-```math
-\rightarrow l.\text{tail} = \text{List}(a_{i+1}, \ldots, a_k) \land nmax = f(\text{List}(a_1, \ldots, a_i))
-```
+Como `detectarDirecto` y `detectarConIndice` usan las mismas huellas y al final llaman a `ranking(..., umbral, p)` con `_._3 >= umbral`, cuando $\tau > 0$ las parejas que no son candidatas tienen similitud $0 < \tau$ y quedan descartadas igual en `detectarDirecto`. Así que ambas dan el mismo ranking para cualquier $\tau > 0$. Si $\tau = 0$, ya no dan lo mismo porque `detectarDirecto` sí mete parejas con similitud `0.0` hasta completar `p`.
 
-**3.** $\text{Inv}(s_f) \rightarrow \text{respuesta}(s_f) == f(a)$
+---
 
-```math
-\text{Inv}((max, \text{List}())) \rightarrow max = f(\text{List}(a_1, \ldots, a_k))
-```
+## 3. Casos de prueba:
 
-**4.** En cada paso, la lista $l$ se reduce, acercándose a ser vacía. Después de
-$k$ iteraciones, $l = \text{List}()$.
-
-Esto implica que $P_f(L) == \text{maxAux}(L.\text{head}, L.\text{tail}) == f(L)$
+Las pruebas están en `SimilitudTest.scala` y `SimilitudParTest.scala`, en la carpeta  `src/test/scala/proyecto/`:
+- **Pruebas secuenciales:** cada función tiene sus pruebas base más 5 pruebas propias que revisan casos vacíos, signos de puntuación, textos más cortos que $k$, fragmentos repetidos, división por cero en `jaccard`, desempates en `ranking` y el caso de umbral `0.0`.
+- **Pruebas con copias:** se usan `corpusConCopias` y `copiaParcial` con distintas fracciones para revisar que las copias salgan arriba en el ranking según qué tanto copian y que se respete el límite `p`.
+- **Pruebas paralelas:** `SimilitudParTest` comprueba que `huellasPar`, `similitudesPar`, `fusionar`, `indiceInvertidoPar`, `detectarDirectoPar` y `detectarConIndicePar` dan lo mismo que las versiones secuenciales.
