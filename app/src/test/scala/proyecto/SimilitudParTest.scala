@@ -64,6 +64,7 @@ class SimilitudParTest extends AnyFunSuite {
 
 
 
+  val eps = 1e-9  //
 
 
   // _________________________ TEST ADICIONALES ___________________________
@@ -105,4 +106,50 @@ class SimilitudParTest extends AnyFunSuite {
     assert(c.indices.forall(i => hs(i) == huella(c(i), 2)))
   }
 
+  // similitudesPar: 5 casos propios
+
+  test("similitudesPar propio 1: sin parejas da un vector vacío para cualquier corte") {
+    val hs = huellas(c2, 3)
+    assert(similitudesPar(hs, Vector(), 1) == Vector())
+    assert(similitudesPar(hs, Vector(), 5) == Vector())
+  }
+
+  test("similitudesPar propio 2: un corte cero o negativo resuelve todo en secuencial") {
+    val hs = huellas(c2, 3)
+    val ps = parejas(c2.length)
+    assert(similitudesPar(hs, ps, 0) == similitudes(hs, ps))
+    assert(similitudesPar(hs, ps, -3) == similitudes(hs, ps))
+  }
+
+  test("similitudesPar propio 3: da lo mismo que la secuencial con muchos valores de corte") {
+    // 12 documentos: 66 parejas, y cortes que dan árboles de distinta forma
+    val c = corpusAlAzar(12, 60, 10)
+    val hs = huellas(c, 3)
+    val ps = parejas(c.length)
+    val esperado = similitudes(hs, ps)
+    assert(Vector(1, 2, 3, 7, 33, 66, 1000).forall(corte => similitudesPar(hs, ps, corte) == esperado))
+  }
+
+  test("similitudesPar propio 4: respeta el orden de las parejas recibidas, aunque no sea el natural") {
+    val hs = huellas(c2, 3)
+    val ps: Vector[Pareja] = Vector((2, 3), (0, 1), (1, 3))
+    val r = similitudesPar(hs, ps, 1)
+    assert(r.map(m => (m._1, m._2)) == ps)
+    assert(math.abs(r(0)._3 - 0.5) < eps)
+    assert(math.abs(r(1)._3 - 0.75) < eps)
+    assert(r(2)._3 == 0.0)
+  }
+
+  test("similitudesPar propio 5: devuelve una medición por pareja, ni una más ni una menos") {
+    // 10 documentos: 45 parejas, con un corte que parte en tramos desiguales
+    val c = corpusAlAzar(10, 40, 8)
+    val hs = huellas(c, 2)
+    val ps = parejas(10)
+    val r = similitudesPar(hs, ps, 4)
+    assert(r.length == 45)
+    assert(r.map(m => (m._1, m._2)) == ps)
+    assert(r == similitudes(hs, ps))
+  }
+
+  
 }
