@@ -241,5 +241,45 @@ class SimilitudParTest extends AnyFunSuite {
     })
   }
 
+  // detectarDirectoPar: 5 casos propios
+
+  test("detectarDirectoPar propio 1: encuentra las copias parciales y da lo mismo que la secuencial") {
+    // Los 3 primeros documentos tienen copia en las posiciones 8, 9 y 10
+    val c = corpusConCopias(8, 100, 5000, 3, 0.75)
+    val r = detectarDirectoPar(c, 3, 0.2, 10, 16)
+    assert(r == detectarDirecto(c, 3, 0.2, 10))
+    assert(r.map(m => (m._1, m._2)).toSet == Set((0, 8), (1, 9), (2, 10)))
+    assert(r.forall(_._3 >= 0.5))
+  }
+
+  test("detectarDirectoPar propio 2: umbral y tope sobre el ejemplo 2") {
+    val alto = detectarDirectoPar(c2, 3, 0.6, 5, 2)
+    assert(alto.map(m => (m._1, m._2)) == Vector((0, 1)) && math.abs(alto.head._3 - 0.75) < eps)
+    val tope = detectarDirectoPar(c2, 3, 0.3, 1, 2)
+    assert(tope.map(m => (m._1, m._2)) == Vector((0, 1)) && math.abs(tope.head._3 - 0.75) < eps)
+    assert(detectarDirectoPar(c2, 3, 0.8, 5, 2) == Vector())
+  }
+
+  test("detectarDirectoPar propio 3: con corpus vacío o de un solo documento no hay parejas") {
+    assert(detectarDirectoPar(Vector(), 3, 0.1, 5, 2) == Vector())
+    assert(detectarDirectoPar(Vector(c1(0)), 3, 0.1, 5, 2) == Vector())
+  }
+
+  test("detectarDirectoPar propio 4: el resultado no depende del valor de corte") {
+    val c = corpusAlAzar(15, 60, 12)
+    val esperado = detectarDirecto(c, 3, 0.01, 1000)
+    assert(esperado.nonEmpty)
+    assert(Vector(0, 1, 2, 5, 50, 10000).forall(corte =>
+      detectarDirectoPar(c, 3, 0.01, 1000, corte) == esperado))
+  }
+
+  test("detectarDirectoPar propio 5: los documentos más cortos que k no entran al ranking") {
+    val c: Corpus = Vector(("corto", Vector("a")), c1(0), c1(1))
+    val r = detectarDirectoPar(c, 3, 0.2, 5, 2)
+    assert(r.map(m => (m._1, m._2)) == Vector((1, 2)))
+    assert(math.abs(r.head._3 - (1.0 / 3.0)) < eps)
+    assert(r == detectarDirecto(c, 3, 0.2, 5))
+  }
+
   
 }
