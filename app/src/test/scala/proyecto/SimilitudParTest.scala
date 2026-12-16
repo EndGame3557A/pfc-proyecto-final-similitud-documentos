@@ -194,5 +194,52 @@ class SimilitudParTest extends AnyFunSuite {
     assert(izquierda == Map(g -> Set(0, 1, 2), h -> Set(1, 3)))
   }
 
+  // indiceInvertidoPar: 5 casos propios
+
+  test("indiceInvertidoPar propio 1: sin huellas o con una sola da lo mismo que la secuencial") {
+    assert(indiceInvertidoPar(Vector[Huella]()) == Map())
+    val una = huellas(Vector(c1(0)), 3)
+    assert(indiceInvertidoPar(una) == indiceInvertido(una))
+    assert(indiceInvertidoPar(una).size == 4)
+  }
+
+  test("indiceInvertidoPar propio 2: un fragmento que está en un documento de cada mitad apunta a las posiciones reales") {
+    // Los documentos 0 y 3 comparten (x, y, z) y caen en mitades distintas.
+    // Sin sumar m = 2 a la mitad derecha, saldría Set(0, 1) y no Set(0, 3).
+    val c: Corpus = Vector(
+      ("a", Vector("x", "y", "z")),
+      ("b", Vector("p", "q", "r")),
+      ("c", Vector("s", "t", "u")),
+      ("d", Vector("x", "y", "z")))
+    val idx = indiceInvertidoPar(huellas(c, 3))
+    assert(idx(Vector("x", "y", "z")) == Set(0, 3))
+    assert(idx(Vector("p", "q", "r")) == Set(1))
+    assert(idx(Vector("s", "t", "u")) == Set(2))
+    assert(idx.values.flatten.forall(i => i >= 0 && i < c.length))
+  }
+
+  test("indiceInvertidoPar propio 3: si todos los documentos son iguales cada fragmento apunta a todos") {
+    val c: Corpus = Vector.fill(4)(("copia", Vector("a", "b", "c", "d")))
+    val idx = indiceInvertidoPar(huellas(c, 3))
+    assert(idx == Map(
+      Vector("a", "b", "c") -> Set(0, 1, 2, 3),
+      Vector("b", "c", "d") -> Set(0, 1, 2, 3)))
+  }
+
+  test("indiceInvertidoPar propio 4: con cantidad impar de documentos y sin fragmentos compartidos cada uno apunta solo a su posición") {
+    // 5 documentos distintos, m = 2: las posiciones 2, 3 y 4 vienen de la mitad derecha
+    val c: Corpus = Vector.tabulate(5)(i => ("doc" + i, Vector("a" + i, "b" + i, "c" + i)))
+    val idx = indiceInvertidoPar(huellas(c, 3))
+    assert(idx.size == 5)
+    assert(c.indices.forall(i => idx(Vector("a" + i, "b" + i, "c" + i)) == Set(i)))
+  }
+
+  test("indiceInvertidoPar propio 5: da lo mismo que la secuencial con corpus de 0 a 10 documentos") {
+    assert((0 to 10).forall { n =>
+      val hs = huellas(corpusAlAzar(n, 30, 6), 2)
+      indiceInvertidoPar(hs) == indiceInvertido(hs)
+    })
+  }
+
   
 }
