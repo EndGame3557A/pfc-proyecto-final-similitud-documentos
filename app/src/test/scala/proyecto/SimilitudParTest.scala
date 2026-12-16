@@ -151,5 +151,48 @@ class SimilitudParTest extends AnyFunSuite {
     assert(r == similitudes(hs, ps))
   }
 
+  // fusionar: 5 casos propios
+
+  test("fusionar propio 1: fusionar un índice vacío con otro deja el otro igual") {
+    val g: Fragmento = Vector("a", "b")
+    val i: Indice = Map(g -> Set(0, 1))
+    assert(fusionar(Map(), i) == i)
+    assert(fusionar(i, Map()) == i)
+  }
+
+  test("fusionar propio 2: dos índices vacíos dan un índice vacío") {
+    val vacio: Indice = Map()
+    assert(fusionar(vacio, vacio) == Map())
+  }
+
+  test("fusionar propio 3: sin fragmentos en común el resultado reúne todas las entradas") {
+    val g: Fragmento = Vector("a", "b")
+    val h: Fragmento = Vector("c", "d")
+    val i1: Indice = Map(g -> Set(0))
+    val i2: Indice = Map(h -> Set(1))
+    assert(fusionar(i1, i2) == Map(g -> Set(0), h -> Set(1)))
+  }
+
+  test("fusionar propio 4: es conmutativa, y un documento repetido en los dos conjuntos no se duplica") {
+    val g: Fragmento = Vector("a", "b")
+    val h: Fragmento = Vector("c", "d")
+    val i1: Indice = Map(g -> Set(0, 1), h -> Set(3))
+    val i2: Indice = Map(g -> Set(1, 2))
+    assert(fusionar(i1, i2) == Map(g -> Set(0, 1, 2), h -> Set(3)))
+    assert(fusionar(i1, i2) == fusionar(i2, i1))
+  }
+
+  test("fusionar propio 5: es asociativa, así que no importa cómo se agrupe la fusión") {
+    val g: Fragmento = Vector("a", "b")
+    val h: Fragmento = Vector("c", "d")
+    val i1: Indice = Map(g -> Set(0))
+    val i2: Indice = Map(g -> Set(1), h -> Set(1))
+    val i3: Indice = Map(g -> Set(2), h -> Set(3))
+    val izquierda = fusionar(fusionar(i1, i2), i3)
+    val derecha = fusionar(i1, fusionar(i2, i3))
+    assert(izquierda == derecha)
+    assert(izquierda == Map(g -> Set(0, 1, 2), h -> Set(1, 3)))
+  }
+
   
 }
