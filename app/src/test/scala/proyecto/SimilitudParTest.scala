@@ -61,4 +61,48 @@ class SimilitudParTest extends AnyFunSuite {
     assert(detectarDirectoPar(c2, 3, 0.3, 5, 2) == directo)
     assert(detectarConIndicePar(c2, 3, 0.3, 5, 2) == directo)
   }
+
+
+
+
+
+  // _________________________ TEST ADICIONALES ___________________________
+
+  // huellasPar: 5 casos propios
+
+  test("huellasPar propio 1: un corpus vacío da un vector vacío") {
+    assert(huellasPar(Vector(), 3) == Vector())
+  }
+
+  test("huellasPar propio 2: con un solo documento una de las mitades queda vacía") {
+    val c: Corpus = Vector(c1(0))
+    assert(huellasPar(c, 3) == huellas(c, 3))
+    assert(huellasPar(c, 3).length == 1)
+    assert(huellasPar(c, 3).head.size == 4)
+  }
+
+  test("huellasPar propio 3: con cantidad par e impar de documentos da lo mismo que la secuencial") {
+    // 5 documentos (m = 2) y 8 documentos (m = 4)
+    val impar = corpusAlAzar(5, 50, 20)
+    val par = corpusAlAzar(8, 50, 20)
+    assert(huellasPar(impar, 3) == huellas(impar, 3))
+    assert(huellasPar(par, 3) == huellas(par, 3))
+  }
+
+  test("huellasPar propio 4: los documentos más cortos que k dan huella vacía en su posición") {
+    val c: Corpus = Vector(("corto", Vector("x")), c1(0), ("vacio", Vector()), c1(1))
+    val hs = huellasPar(c, 3)
+    assert(hs.length == 4)
+    assert(hs(0).isEmpty && hs(2).isEmpty)
+    assert(hs(1).size == 4 && hs(3).size == 4)
+    assert(hs == huellas(c, 3))
+  }
+
+  test("huellasPar propio 5: la huella i corresponde al documento i, también en la mitad derecha") {
+    val c = corpusAlAzar(7, 40, 15)
+    val hs = huellasPar(c, 2)
+    assert(hs.length == c.length)
+    assert(c.indices.forall(i => hs(i) == huella(c(i), 2)))
+  }
+
 }
