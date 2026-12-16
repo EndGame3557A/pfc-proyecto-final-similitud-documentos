@@ -281,5 +281,60 @@ class SimilitudParTest extends AnyFunSuite {
     assert(r == detectarDirecto(c, 3, 0.2, 5))
   }
 
-  
+  // detectarConIndicePar: 5 casos propios
+
+  test("detectarConIndicePar propio 1: valores exactos en los ejemplos 1 y 2") {
+    val r1 = detectarConIndicePar(c1, 3, 0.2, 5, 2)
+    assert(r1.map(m => (m._1, m._2)) == Vector((0, 1)) && math.abs(r1.head._3 - (1.0 / 3.0)) < eps)
+    val r2 = detectarConIndicePar(c2, 3, 0.6, 5, 2)
+    assert(r2.map(m => (m._1, m._2)) == Vector((0, 1)) && math.abs(r2.head._3 - 0.75) < eps)
+  }
+
+  test("detectarConIndicePar propio 2: encuentra las copias parciales y respeta el tope p") {
+    // Las 4 primeras tienen copia en las posiciones 10, 11, 12 y 13
+    val c = corpusConCopias(10, 100, 5000, 4, 0.75)
+    val esperado = Set((0, 10), (1, 11), (2, 12), (3, 13))
+    val r = detectarConIndicePar(c, 3, 0.2, 10, 16)
+    assert(r == detectarConIndice(c, 3, 0.2, 10))
+    assert(r.map(m => (m._1, m._2)).toSet == esperado)
+    val top2 = detectarConIndicePar(c, 3, 0.2, 2, 16)
+    assert(top2.length == 2 && top2.map(m => (m._1, m._2)).forall(p => esperado.contains(p)))
+  }
+
+  test("detectarConIndicePar propio 3: detecta la pareja entre el primer y el último documento, de mitades distintas") {
+    // Los documentos 0 y 3 son iguales y caen en mitades distintas del reparto.
+    // Con el desplazamiento mal, la pareja (0, 3) no aparecería como candidata.
+    val c: Corpus = Vector(
+      ("a", Vector("x", "y", "z", "w")),
+      ("b", Vector("p", "q", "r", "s")),
+      ("c", Vector("m", "n", "o", "l")),
+      ("d", Vector("x", "y", "z", "w")))
+    val r = detectarConIndicePar(c, 3, 0.1, 5, 1)
+    assert(r.map(m => (m._1, m._2)) == Vector((0, 3)))
+    assert(math.abs(r.head._3 - 1.0) < eps)
+  }
+
+  test("detectarConIndicePar propio 4: coincide con detectarDirecto para varios umbrales positivos y cortes") {
+    // v = 10 y k = 4: el índice descarta una parte de las parejas, no todas
+    val c = corpusAlAzar(20, 80, 10)
+    assert(detectarDirecto(c, 4, 0.005, 1000).nonEmpty)
+    assert(Vector(0.005, 0.01, 0.02, 0.1).forall(u =>
+      Vector(1, 8, 64).forall(corte =>
+        detectarConIndicePar(c, 4, u, 1000, corte) == detectarDirecto(c, 4, u, 1000))))
+  }
+
+  test("detectarConIndicePar propio 5: sin fragmentos compartidos no hay nada, y con umbral 0 no reporta las parejas de similitud cero") {
+    val disjuntos: Corpus = Vector(
+      ("a", Vector("a1", "a2", "a3", "a4")),
+      ("b", Vector("b1", "b2", "b3", "b4")),
+      ("c", Vector("c1", "c2", "c3", "c4")))
+    assert(detectarConIndicePar(disjuntos, 2, 0.01, 5, 2) == Vector())
+
+    // En el ejemplo 1 la directa con umbral 0 devuelve las 3 parejas; la del índice, solo (0, 1)
+    val directo = detectarDirectoPar(c1, 3, 0.0, 10, 2)
+    assert(directo.map(m => (m._1, m._2)) == Vector((0, 1), (0, 2), (1, 2)))
+    val conIndice = detectarConIndicePar(c1, 3, 0.0, 10, 2)
+    assert(conIndice.map(m => (m._1, m._2)) == Vector((0, 1)))
+    assert(math.abs(conIndice.head._3 - (1.0 / 3.0)) < eps)
+  }
 }
